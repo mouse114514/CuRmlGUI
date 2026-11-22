@@ -153,6 +153,8 @@ namespace CuRmlGUI
 
             _ctx = NativeMethods.wg_context_create(width, height, dpiScale <= 0f ? 1f : dpiScale);
             _dpiScale = dpiScale <= 0f ? 1f : dpiScale;
+            // 本后端的合成器是 flipY（Unity bottom-up），告诉核心：box-shadow 的 y 偏移要取反。
+            NativeMethods.wg_set_flip_y(_ctx, 1);
             if (_ctx == IntPtr.Zero)
                 throw new InvalidOperationException("wg_context_create failed (see native log).");
 

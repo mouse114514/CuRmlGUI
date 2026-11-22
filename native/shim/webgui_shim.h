@@ -234,6 +234,9 @@ WG_API void wg_set_load_texture_callback(
 WG_API int  wg_load_document(WG_Context* ctx, const char* rml, const char* rcss);
 WG_API void wg_unload_document(WG_Context* ctx);
 WG_API void wg_set_size(WG_Context* ctx, int width, int height, float dpi_scale);
+
+/* 告诉核心：渲染目标的 y 轴是反的（Unity bottom-up），box-shadow 的偏移需要取反。 */
+WG_API void wg_set_flip_y(WG_Context* ctx, int flip);
 WG_API int  wg_load_font(WG_Context* ctx, const char* path);
 
 /* ---- DOM 操作 ---- */

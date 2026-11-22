@@ -181,6 +181,7 @@ namespace CuRmlGUI.RenderTest
                 s_releaseGeometry = (IntPtr u, UIntPtr g) => comp.ReleaseGeometry((ulong)g);
 
                 ctx = NativeMethods.wg_context_create(w, h, dpi);
+                NativeMethods.wg_set_flip_y(ctx, flipY ? 1 : 0);
                 if (ctx == IntPtr.Zero) throw new InvalidOperationException("wg_context_create failed");
 
                 NativeMethods.wg_set_render_callbacks(ctx, IntPtr.Zero, s_draw, s_create, s_destroy, s_gen, s_scissor);

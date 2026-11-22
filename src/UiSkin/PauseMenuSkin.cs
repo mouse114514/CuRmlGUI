@@ -87,6 +87,7 @@ namespace CuRmlGUI.UiSkin
                 SyncQuitTint(ph);
                 SyncTooltips();
                 UpdateText(ph);
+                UpdateSpec();
                 try { _view.Update(); ForwardMouse(); } catch (Exception e) { Log?.LogError("[CuRmlGUI] PauseMenuSkin: " + e); }
             }
             else
@@ -227,8 +228,8 @@ namespace CuRmlGUI.UiSkin
             // 高斯只算一次（见 GpuGlassLayer.Blur：世界不变就不重算），每帧只重画网格。
             var glass = _view.EnableGpuGlass(new[] { "panel", "left", "middle", "right" });
             glass.CornerRadius = 300;
-            glass.RefractionPixels = 6f;
-            glass.BlurStepPixels = 1f;
+            glass.RefractionPixels = 10f;
+            glass.BlurStepPixels = 1.4f;
             glass.MarkSourceDirty();
 
             _lastText = "";
@@ -448,6 +449,24 @@ namespace CuRmlGUI.UiSkin
             if (File.Exists(latin) && _view.LoadFont(latin)) _family = "Liberation Sans";
             if (File.Exists(cjk)) _view.LoadFont(cjk);
         }
+
+        /// <summary>跟随鼠标的镜面高光：把 spot 贴图挪到鼠标位置（平滑一点，别抖）。</summary>
+        private void UpdateSpec()
+        {
+            float dpi = _view.DpiScale;
+            var mp = Input.mousePosition;
+            var target = new Vector2(mp.x / dpi, (Screen.height - mp.y) / dpi);
+            if (!_specInit) { _spec = target; _specInit = true; }
+            float k = 1f - Mathf.Exp(-Time.unscaledDeltaTime * 14f);
+            _spec = Vector2.Lerp(_spec, target, k);
+
+            const float halfSize = 310f;
+            _view.SetElementProperty("spec", "left", F(_spec.x - halfSize) + "px");
+            _view.SetElementProperty("spec", "top", F(_spec.y - halfSize) + "px");
+        }
+
+        private Vector2 _spec;
+        private bool _specInit;
 
         private static string F(float v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
     }

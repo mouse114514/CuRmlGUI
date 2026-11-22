@@ -237,6 +237,9 @@ namespace CuRmlGUI.RenderTest
             // 泛光方块/楔形隔离测试。
             s_failures += ShadowTest.Run(flip, font, family);
 
+            // 库级回归：flipY 下 box-shadow 不能出现偏移副本。
+            s_failures += ShadowFlipTest.Run(flip, font, family);
+
             // Liquid Glass 主题预设（Apple 风格）：CSS 完整性 + 示例渲染。
             s_failures += ThemeTest.Run(flip, font, family);
 

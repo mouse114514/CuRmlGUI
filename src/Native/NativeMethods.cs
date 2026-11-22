@@ -223,6 +223,9 @@ namespace CuRmlGUI.Native
         public static extern void wg_set_size(IntPtr ctx, int width, int height, float dpiScale);
 
         [DllImport(Dll, CallingConvention = Cc)]
+        public static extern void wg_set_flip_y(IntPtr ctx, int flip);
+
+        [DllImport(Dll, CallingConvention = Cc)]
         public static extern int wg_load_font(IntPtr ctx, byte[] path);
 
         // ------------------------------------------------------------------ DOM

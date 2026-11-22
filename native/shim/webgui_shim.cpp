@@ -799,9 +799,16 @@ void wg_unload_document(WG_Context* ctx)
     ctx->dirty = true;
 }
 
-void wg_set_size(WG_Context* ctx, int width, int height, float dpi_scale)
+extern "C" void RmlSetBackendFlipY(int flip);
+
+void wg_set_flip_y(WG_Context* ctx, int flip)
 {
-    if (!ctx || !ctx->ctx) return;
+    (void)ctx;
+    RmlSetBackendFlipY(flip);
+}
+
+void wg_set_size(WG_Context* ctx, int width, int height, float dpi_scale)
+{    if (!ctx || !ctx->ctx) return;
     ctx->width = width > 0 ? width : 1;
     ctx->height = height > 0 ? height : 1;
     ctx->dpi = dpi_scale > 0 ? dpi_scale : 1.0f;
