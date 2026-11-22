@@ -38,6 +38,7 @@ namespace CuRmlGUI.UiSkin
         private int _lastQuitPressed = -1;
         private bool _loggedOnce;
         private bool _uiShown = true;
+        private bool _wasPaused;
         private string _tipNameCache, _tipDescCache;
         private float _tipOpacity = -1f;
 
@@ -50,11 +51,19 @@ namespace CuRmlGUI.UiSkin
             if (ph == null || !ph.isPaused)
             {
                 if (_view != null) _view.MaxRenderFps = 20f;
+                _wasPaused = false;
                 return;
             }
 
             if (!_loaded) Init();
             if (_view == null) return;
+
+            // 每次重新进入暂停：世界可能已变，让磨砂重算一次（之后就不再重算）。
+            if (!_wasPaused)
+            {
+                _wasPaused = true;
+                if (_view.GpuGlass != null) _view.GpuGlass.MarkSourceDirty();
+            }
 
             // tooltip/悬停要跟手：暂停期间把重绘上限提到 60fps（静止时本来也不会重绘）。
             _view.MaxRenderFps = 60f;
@@ -122,8 +131,6 @@ namespace CuRmlGUI.UiSkin
             RegisterIcon("settings");
             RegisterIcon("exit");
             RegisterIcon("suicide");
-            RegisterIcon("spot");
-            RegisterIcon("glow");
         }
 
         private bool RegisterIcon(string name)
@@ -209,7 +216,14 @@ namespace CuRmlGUI.UiSkin
             string rml, css;
             PauseMenuDocument.Build(IconAt(0), IconAt(1), IconAt(2), _family, out rml, out css);
             _view.LoadDocument(rml, css);
-            _view.DisableGpuGlass();
+
+            // 磨砂：面板 + 三个按钮各自一块圆角玻璃网格（蒙版），形状跟着元素盒走。
+            // 高斯只算一次（见 GpuGlassLayer.Blur：世界不变就不重算），每帧只重画网格。
+            var glass = _view.EnableGpuGlass(new[] { "panel", "left", "middle", "right" });
+            glass.CornerRadius = 300;
+            glass.RefractionPixels = 6f;
+            glass.BlurStepPixels = 1f;
+            glass.MarkSourceDirty();
 
             _lastText = "";
             _tipNameCache = null;

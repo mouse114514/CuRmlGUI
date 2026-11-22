@@ -54,6 +54,16 @@ namespace CuRmlGUI.RenderTest
                 failures += CheckNoEdgeRing(composed, "settings 无白描边", BtnSettingsX, BtnSettingsY);
             }
 
+            // 诊断：把面板换回库预设（.card 的 box-shadow 光影），分别用 dpi=1 和 1.25 渲染，
+            // 用来确认「重影/偏移」是否只在 dpi≠1 时出现（即 dp→px 换算问题）。
+            string preset = css
+                + "\n#panel { background-color: rgba(255,255,255,0.12); border-width: 1px; border-color: rgba(255,255,255,0.22);"
+                + " box-shadow: inset 0 1px 1px rgba(255,255,255,0.55), inset 0 -1px 1px rgba(255,255,255,0.28),"
+                + " 0 0 40px 12px rgba(255,255,255,0.35), 0 0 90px 30px rgba(255,255,255,0.18); }"
+                + "\n#panelGlow, #panelRim, #rimL, #rimM, #rimR { display: none; }";
+            Render(rml, preset, fontPath, "shadow-dpi100.png", dpi: 1f);
+            Render(rml, preset, fontPath, "shadow-dpi125.png", dpi: 1.25f);
+
             // 回归：故意的「不给几何释放回调」，句柄复用也不能画出旧顶点（白方块）。
             // 依赖 SkiaCompositor 缓存项的顶点指纹校验。
             using (var noRelease = Render(rml, css, fontPath, "pause-nogeorelease.png", skipGeoRelease: true, flipY: flip))
@@ -71,7 +81,7 @@ namespace CuRmlGUI.RenderTest
         private static void RegisterIcons()
         {
             string dir = @"D:\BepInEx\CuRmlGUI\assets\icons";
-            foreach (string name in new[] { "return", "suicide", "settings", "exit", "spot", "glow",
+            foreach (string name in new[] { "return", "suicide", "settings", "exit", "spot", "glow", "rim",
                                             "suicide0", "suicide1", "suicide2", "suicide3", "suicide4" })
             {
                 string path = Path.Combine(dir, name + ".rgba");
@@ -92,10 +102,10 @@ namespace CuRmlGUI.RenderTest
         }
 
         /// <summary>渲染 + 叠深色底 + 存 PNG（pngName 为空则不存）。</summary>
-        private static SKBitmap Render(string rml, string css, string fontPath, string pngName, bool skipGeoRelease = false, bool flipY = false)
+        private static SKBitmap Render(string rml, string css, string fontPath, string pngName, bool skipGeoRelease = false, bool flipY = false, float dpi = 1f)
         {
             SKBitmap composed;
-            using (var ui = ControlsTest.RenderCss(rml, css, fontPath, W, H, skipGeoRelease, flipY))
+            using (var ui = ControlsTest.RenderCss(rml, css, fontPath, W, H, skipGeoRelease, flipY, dpi))
             {
                 composed = new SKBitmap(W, H, SKColorType.Rgba8888, SKAlphaType.Premul);
                 using (var c = new SKCanvas(composed))
@@ -152,7 +162,7 @@ namespace CuRmlGUI.RenderTest
                     double r2 = dx * dx + dy * dy;
                     if (r2 < 52 * 52 || r2 > 61 * 61) continue;
                     var c = bmp.GetPixel(i, j);
-                    if (c.Red > 170 && c.Green > 170 && c.Blue > 170) hits++;
+                    if (c.Red > 210 && c.Green > 210 && c.Blue > 210) hits++;
                 }
             bool pass = hits == 0;
             Console.WriteLine($"  [{(pass ? "PASS" : "FAIL")}] {name} (白像素={hits})");

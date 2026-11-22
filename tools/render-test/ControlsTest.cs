@@ -111,7 +111,7 @@ namespace CuRmlGUI.RenderTest
             return ok ? 0 : 1;
         }
 
-        internal static SKBitmap RenderCss(string rml, string css, string fontPath, int w = 420, int h = 120, bool skipGeoRelease = false, bool flipY = false)
+        internal static SKBitmap RenderCss(string rml, string css, string fontPath, int w = 420, int h = 120, bool skipGeoRelease = false, bool flipY = false, float dpi = 1f)
         {
             // 每次渲染都是新的 SkiaCompositor：注册纹理的句柄必须重新创建（不能跨上下文复用）。
             s_registeredHandles.Clear();
@@ -180,7 +180,7 @@ namespace CuRmlGUI.RenderTest
                 };
                 s_releaseGeometry = (IntPtr u, UIntPtr g) => comp.ReleaseGeometry((ulong)g);
 
-                ctx = NativeMethods.wg_context_create(w, h, 1f);
+                ctx = NativeMethods.wg_context_create(w, h, dpi);
                 if (ctx == IntPtr.Zero) throw new InvalidOperationException("wg_context_create failed");
 
                 NativeMethods.wg_set_render_callbacks(ctx, IntPtr.Zero, s_draw, s_create, s_destroy, s_gen, s_scissor);

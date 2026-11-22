@@ -193,11 +193,12 @@ namespace CuRmlGUI.Render
         public void Capture()
         {
             if (!Visible) return;
+            // 暂停期间世界不动：抓屏/模糊只做一次，之后每帧只重画遮罩网格。
+            if (_captured && !_sourceDirty) return;
             EnsureTargets();
 
             if (SourceTexture != null)
             {
-                // 世界画面（相机单独渲染，不含 Overlay UI）→ 拷进 _screen 复用后面的模糊链。
                 Graphics.Blit(SourceTexture, _screen);
             }
             else
@@ -207,11 +208,22 @@ namespace CuRmlGUI.Render
             _captured = true;
         }
 
+        /// <summary>来源变了（新一次暂停、窗口尺寸变化）才需要重算抓屏与高斯。</summary>
+        public void MarkSourceDirty()
+        {
+            _sourceDirty = true;
+            _captured = false;
+            _ready = false;
+        }
+
+        private bool _sourceDirty = true;
+
         /// <summary>在 Update 中调用（不要在 OnGUI 里）：GPU 降采样 + 密集 8 tap 可分离模糊 + 逐级上采样。</summary>
         public void Blur()
         {
             // 还没有抓屏时模糊的是未初始化的 RT：跳过，等第一次 Capture 之后再做。
             if (!Visible || _blitMat == null || !_captured) return;
+            if (_ready && !_sourceDirty) return;   // 世界没变：模糊结果可以直接复用
             EnsureTargets();
 
             var prev = RenderTexture.active;
@@ -245,6 +257,7 @@ namespace CuRmlGUI.Render
                     Graphics.Blit(_half, _glass);
                 }
                 _ready = true;
+                _sourceDirty = false;
             }
             finally
             {
