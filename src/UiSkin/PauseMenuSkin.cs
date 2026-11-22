@@ -1,18 +1,17 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Text;
 using BepInEx.Logging;
-using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace CuRmlGUI.UiSkin
 {
     /// <summary>
-    /// 暂停菜单替代：读取原生 <see cref="PauseHandler.buttons"/> 的实时矩形（含 scale 形变），
-    /// 按完全相同的屏幕位置/大小生成 RmlUi 玻璃按钮，点击代理回各按钮的 <c>Button.onClick</c>；
-    /// 只 cull 这些按钮的绘制，背景/标题/退出图标等原生部分保留。
+    /// 暂停菜单替代（布局来自 Prefab 静态数据，不运行时读取）：
+    ///   Image 600×600、Text 555.72×197.04（居中）
+    ///   Return 120×120 @ (-240,-349)、Suicide 120×120 @ (0,-421.2)、Settings 120×120 @ (240,-349)
+    /// 全部以 Canvas 中心为锚点（Prefab 实测）。RmlUi 按这些固定值绘制玻璃；
+    /// 按钮点击代理回 PauseHandler 对应按钮的 onClick。
     /// </summary>
     public sealed class PauseMenuSkin : MonoBehaviour
     {
@@ -22,8 +21,6 @@ namespace CuRmlGUI.UiSkin
         private bool _loaded;
         private string _family = "Liberation Sans";
         private int _w, _h;
-        private string _sig = "";
-        private readonly Dictionary<string, Button> _map = new Dictionary<string, Button>();
 
         private void Update()
         {
@@ -34,10 +31,10 @@ namespace CuRmlGUI.UiSkin
             if (_view == null) return;
 
             int w = Mathf.Max(1, Screen.width), h = Mathf.Max(1, Screen.height);
-            if (w != _w || h != _h) { _w = w; _h = h; _view.SetSize(w, h); }
+            if (w != _w || h != _h) { _w = w; _h = h; _view.SetSize(w, h, UiScale()); }
 
-            Rebuild(ph);
-            try { _view.Update(); ForwardMouse(); } catch (Exception e) { Log?.LogError("[CuRmlGUI] PauseMenSkin: " + e); }
+            HideNative(ph);
+            try { _view.Update(); ForwardMouse(); } catch (Exception e) { Log?.LogError("[CuRmlGUI] PauseMenuSkin: " + e); }
         }
 
         private void OnGUI()
@@ -52,81 +49,36 @@ namespace CuRmlGUI.UiSkin
         {
             _w = Mathf.Max(1, Screen.width);
             _h = Mathf.Max(1, Screen.height);
-            _view = new WebGuiView(_w, _h);
+            _view = new WebGuiView(_w, _h, UiScale());
             LoadFonts();
             _view.ElementEvent += OnElement;
+            _view.LoadDocument(Rml, LiquidGlassTheme.Css + Css.Replace("__FAMILY__", _family));
             _loaded = true;
-            Log?.LogInfo("[CuRmlGUI] Pause menu buttons skinned via RmlUi (layout mirrored).");
+            Log?.LogInfo("[CuRmlGUI] Pause menu replaced (layout from Prefab).");
         }
 
-        private void Rebuild(global::PauseHandler ph)
+        /// <summary>只隐藏原生暂停菜单的绘制（针对 pauseContainer，不扫描）。</summary>
+        private static void HideNative(global::PauseHandler ph)
         {
-            var canvas = global::PlayerCamera.main != null ? global::PlayerCamera.main.mainCanvas : null;
-            if (canvas == null || ph.buttons == null) return;
-
-            var sb = new StringBuilder();
-            sb.Append("<rml><head></head><body><div id=\"pr\">");
-            _map.Clear();
-            var sig = new StringBuilder();
-            int idx = 0;
-
-            for (int i = 0; i < ph.buttons.Count; i++)
-            {
-                var rt = ph.buttons[i];
-                if (rt == null) continue;
-                var r = ScreenRect(rt, canvas);
-                if (r.width < 1f || r.height < 1f) continue;
-
-                string id = "b" + idx;
-                var btn = rt.GetComponent<Button>() ?? rt.GetComponentInParent<Button>();
-                if (btn != null) _map[id] = btn;
-
-                var tmp = rt.GetComponentInChildren<TextMeshProUGUI>();
-                string text = tmp != null ? tmp.text : "";
-                float scale = rt.lossyScale.y;
-                int fs = tmp != null ? Mathf.RoundToInt(tmp.fontSize * scale) : 18;
-
-                sb.Append("<button id=\"").Append(id).Append("\" class=\"pb\" style=\"left:")
-                  .Append(Mathf.RoundToInt(r.x)).Append("px;top:").Append(Mathf.RoundToInt(r.y))
-                  .Append("px;width:").Append(Mathf.RoundToInt(r.width)).Append("px;height:")
-                  .Append(Mathf.RoundToInt(r.height)).Append("px;font-size:").Append(fs).Append("px;\">")
-                  .Append(Escape(text)).Append("</button>");
-
-                sig.Append(id).Append(Mathf.RoundToInt(r.x)).Append(',').Append(Mathf.RoundToInt(r.y)).Append(',')
-                   .Append(Mathf.RoundToInt(r.width)).Append(',').Append(Mathf.RoundToInt(r.height)).Append(';');
-
-                // 只 cull 这个按钮的原生绘制（背景/标题/退出图标等不动）
-                foreach (var cr in rt.GetComponentsInChildren<CanvasRenderer>(true)) cr.cull = true;
-                idx++;
-            }
-
-            sb.Append("</div></body></rml>");
-            if (sig.ToString() == _sig) return;
-            _sig = sig.ToString();
-            _view.LoadDocument(sb.ToString(), LiquidGlassTheme.Css + Css.Replace("__FAMILY__", _family));
-        }
-
-        /// <summary>RectTransform 的屏幕像素矩形（左上原点，已含 scale 形变）。</summary>
-        private static Rect ScreenRect(RectTransform rt, Canvas canvas)
-        {
-            var c = new Vector3[4];
-            rt.GetWorldCorners(c);
-            var cam = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
-            Vector2 a = RectTransformUtility.WorldToScreenPoint(cam, c[0]);
-            Vector2 b = RectTransformUtility.WorldToScreenPoint(cam, c[2]);
-            float x = Mathf.Min(a.x, b.x);
-            float top = Screen.height - Mathf.Max(a.y, b.y);
-            return new Rect(x, top, Mathf.Abs(b.x - a.x), Mathf.Abs(b.y - a.y));
+            var root = ph.pauseContainer;
+            if (root == null) return;
+            var crs = root.GetComponentsInChildren<CanvasRenderer>(true);
+            for (int i = 0; i < crs.Length; i++) crs[i].cull = true;
         }
 
         private void OnElement(string type, string id)
         {
             if (type != "click") return;
-            if (_map.TryGetValue(id, out var btn) && btn != null)
-            {
-                try { btn.onClick.Invoke(); }
-                catch (Exception e) { Log?.LogError("[CuRmlGUI] pause click '" + id + "': " + e); }
-            }
+            var ph = global::PauseHandler.main;
+            if (ph == null || ph.buttons == null) return;
+
+            int idx = id == "return" ? 0 : id == "suicide" ? 1 : id == "settings" ? 2 : -1;
+            if (idx < 0 || idx >= ph.buttons.Count) return;
+
+            var rt = ph.buttons[idx];
+            var btn = rt != null ? (rt.GetComponent<Button>() ?? rt.GetComponentInParent<Button>()) : null;
+            try { btn?.onClick.Invoke(); }
+            catch (Exception e) { Log?.LogError("[CuRmlGUI] pause click '" + id + "': " + e); }
         }
 
         private void ForwardMouse()
@@ -141,6 +93,13 @@ namespace CuRmlGUI.UiSkin
             }
         }
 
+        /// <summary>Canvas 的运行时 UI 缩放（PlayerCamera.uiScale）；布局用 UI 单位，dpiScale 抵消它。</summary>
+        private static float UiScale()
+        {
+            try { return global::PlayerCamera.main != null ? global::PlayerCamera.uiScale : 1f; }
+            catch { return 1f; }
+        }
+
         private void LoadFonts()
         {
             string dir = Path.GetDirectoryName(typeof(PauseMenuSkin).Assembly.Location);
@@ -150,13 +109,32 @@ namespace CuRmlGUI.UiSkin
             if (File.Exists(cjk)) _view.LoadFont(cjk);
         }
 
-        private static string Escape(string s) =>
-            (s ?? "").Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+        // 布局全部来自 Prefab（单位：Canvas ui），用 50% + margin 以中心为锚点。
+        // 注意：RmlUi 的 top 向下为正；Unity anchoredPosition.y 向上为正，故取负后再减去半高。
+        private const string Rml = @"
+<rml>
+<head></head>
+<body>
+  <div id=""pr"">
+    <div id=""panel""></div>
+    <div id=""ptext"">PAUSED</div>
+    <button id=""return"" class=""pb""></button>
+    <button id=""suicide"" class=""pb""></button>
+    <button id=""settings"" class=""pb""></button>
+  </div>
+</body>
+</rml>";
 
         private const string Css = @"
-body { width: 100%; height: 100%; font-family: __FAMILY__; color: #ffffff; }
+body { width: 100%; height: 100%; font-family: __FAMILY__; color: #ffffff; background-color: rgba(0,0,0,0.35); }
 #pr { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-.pb { position: absolute; text-align: center; }
+#panel { position: absolute; left: 50%; top: 50%; width: 600px; height: 600px; margin-left: -300px; margin-top: -300px; }
+#ptext { position: absolute; left: 50%; top: 50%; width: 555.72px; height: 197.04px; margin-left: -277.86px; margin-top: -98.52px;
+  min-height: 60px; text-align: center; vertical-align: middle; font-size: 22px; color: #ffffff; }
+.pb { position: absolute; width: 120px; height: 120px; }
+#return  { left: 50%; top: 50%; margin-left: -300px;  margin-top: 289px; }
+#suicide { left: 50%; top: 50%; margin-left: -60px;   margin-top: 361px; }
+#settings{ left: 50%; top: 50%; margin-left: 180px;   margin-top: 289px; }
 ";
     }
 }
