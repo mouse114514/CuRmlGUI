@@ -345,6 +345,90 @@ select selectbox option:hover {
             return ok;
         }
 
+        // ------------------------------------------------------------------ 结构动态（运行时增删节点）
+        //
+        // 与 SetElementText / SetElementProperty 只改既有节点不同，这一组能在运行时
+        // 创建 / 删除 DOM 元素，从而做真正的动态结构：列表行数、可变嵌套、按需生成的行。
+        // 调用方无需管理节点生命周期 —— 原生侧由 RmlUi 的 ElementPtr 持有，删除由 RmlUi 负责。
+
+        /// <summary>
+        /// 在 <paramref name="parentId"/> 指定的元素下新建一个元素并挂载。
+        /// <paramref name="parentId"/> 为空则挂到文档根（<c>&lt;body&gt;</c>）。
+        /// 返回 false 表示父元素不存在或创建失败。
+        /// </summary>
+        /// <param name="tag">标签名，如 "div" / "input" / "span"。</param>
+        /// <param name="id">新元素的 id（供后续按 id 定位），可空。</param>
+        /// <param name="cssClass">套用的样式表类，可空。</param>
+        public bool CreateElement(string parentId, string tag, string id = null, string cssClass = null)
+        {
+            if (_disposed || _ctx == IntPtr.Zero) return false;
+            if (string.IsNullOrEmpty(tag)) return false;
+            bool ok = NativeMethods.wg_create_element(
+                _ctx,
+                Utf8.ToNullTerminated(parentId ?? string.Empty),
+                Utf8.ToNullTerminated(tag),
+                Utf8.ToNullTerminated(id ?? string.Empty),
+                Utf8.ToNullTerminated(cssClass ?? string.Empty)) != 0;
+            if (ok) RequestRender();
+            return ok;
+        }
+
+        /// <summary>删除按 id 找到的元素（连同其子节点）。返回 false 表示元素不存在。</summary>
+        public bool RemoveElement(string id)
+        {
+            if (_disposed || _ctx == IntPtr.Zero) return false;
+            if (string.IsNullOrEmpty(id)) return false;
+            bool ok = NativeMethods.wg_remove_element(_ctx, Utf8.ToNullTerminated(id)) != 0;
+            if (ok) RequestRender();
+            return ok;
+        }
+
+        /// <summary>元素是否存在。用于清理动态节点时避免重复创建。</summary>
+        public bool HasElement(string id)
+        {
+            if (_disposed || _ctx == IntPtr.Zero || string.IsNullOrEmpty(id)) return false;
+            return NativeMethods.wg_has_element(_ctx, Utf8.ToNullTerminated(id)) != 0;
+        }
+
+        /// <summary>
+        /// 读元素的当前文本 / 值：表单控件（input / select / textarea）取其 value，
+        /// 其余元素取其内部 RML。元素不存在时返回 false。
+        /// </summary>
+        public bool TryGetElementText(string id, out string text)
+        {
+            if (_disposed || _ctx == IntPtr.Zero || string.IsNullOrEmpty(id))
+            {
+                text = null;
+                return false;
+            }
+            IntPtr p = NativeMethods.wg_get_element_text(_ctx, Utf8.ToNullTerminated(id));
+            if (p == IntPtr.Zero)
+            {
+                text = null;
+                return false;
+            }
+            text = Utf8.FromPtr(p);
+            NativeMethods.wg_free_string(p);
+            return true;
+        }
+
+        /// <summary>
+        /// 设置元素的 RML **属性**（不是样式属性）：表单控件的 <c>value</c> / <c>type</c> /
+        /// <c>placeholder</c> / <c>name</c> 都走这里。这是输入框双向同步的关键 ——
+        /// 用 <see cref="TryGetElementText"/> 读值、用本方法写值。
+        /// 返回 false 表示元素不存在。
+        /// </summary>
+        public bool SetElementAttribute(string id, string name, string value)
+        {
+            if (_disposed || _ctx == IntPtr.Zero) return false;
+            if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(name)) return false;
+            bool ok = NativeMethods.wg_set_element_attribute(
+                _ctx, Utf8.ToNullTerminated(id), Utf8.ToNullTerminated(name),
+                Utf8.ToNullTerminated(value ?? string.Empty)) != 0;
+            if (ok) RequestRender();
+            return ok;
+        }
+
         /// <summary>
         /// 注册一张「内存里的纹理」，供 CSS 里 <c>decorator: image("&lt;source&gt;")</c> 直接引用。
         /// 走这条路就**不读文件、不解码 PNG**，避免游戏内解码器差异（实测某些 PNG 在 Unity 里解码返回 null）。

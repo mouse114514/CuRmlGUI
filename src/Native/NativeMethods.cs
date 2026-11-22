@@ -235,6 +235,23 @@ namespace CuRmlGUI.Native
         [DllImport(Dll, CallingConvention = Cc)]
         public static extern int wg_set_element_property(IntPtr ctx, byte[] id, byte[] property, byte[] value);
 
+        // ---- 结构动态：运行时增删节点 ----
+
+        [DllImport(Dll, CallingConvention = Cc)]
+        public static extern int wg_create_element(IntPtr ctx, byte[] parent_id, byte[] tag, byte[] id, byte[] css_class);
+
+        [DllImport(Dll, CallingConvention = Cc)]
+        public static extern int wg_remove_element(IntPtr ctx, byte[] id);
+
+        [DllImport(Dll, CallingConvention = Cc)]
+        public static extern int wg_has_element(IntPtr ctx, byte[] id);
+
+        [DllImport(Dll, CallingConvention = Cc)]
+        public static extern int wg_set_element_attribute(IntPtr ctx, byte[] id, byte[] name, byte[] value);
+
+        [DllImport(Dll, CallingConvention = Cc)]
+        public static extern IntPtr wg_get_element_text(IntPtr ctx, byte[] id);
+
         // ------------------------------------------------------------------ 帧
         [DllImport(Dll, CallingConvention = Cc)]
         public static extern int wg_update(IntPtr ctx);

@@ -249,6 +249,9 @@ namespace CuRmlGUI.RenderTest
             // 库级回归：局部更新（脏区域重绘）必须和整帧重绘逐像素一致。
             s_failures += PartialUpdateTest.Run(flip, font, family);
 
+            // 库级回归：结构动态（运行时增删节点、读写元素值）必须真的生效。
+            s_failures += DynamicDomTest.Run(flip, font, family);
+
             // Liquid Glass 主题预设（Apple 风格）：CSS 完整性 + 示例渲染。
             s_failures += ThemeTest.Run(flip, font, family);
 

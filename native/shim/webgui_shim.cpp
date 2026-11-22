@@ -21,6 +21,7 @@
 
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/ElementUtilities.h>
+#include <RmlUi/Core/Elements/ElementFormControl.h>
 
 #include "webgui_shim.h"
 
@@ -865,6 +866,108 @@ int wg_set_element_property(WG_Context* ctx, const char* id, const char* propert
     else
         el->RemoveProperty(String(property));
     return 1;
+}
+
+/* ---- 结构动态：运行时创建 / 删除元素 ----
+ * 与 wg_set_element_text / wg_set_element_property 只改既有节点不同，
+ * 这里能真正增删 DOM 节点：列表行数、可变嵌套、按需生成的行都能做。 */
+
+// 在 parent_id 指定的元素下新建一个元素并挂载。parent_id 为空 → 挂到文档根（<body>）。
+// id 供后续按 id 定位（GetElementById）；css_class 套用样式表里的类。返回 1=成功。
+int wg_create_element(WG_Context* ctx, const char* parent_id, const char* tag,
+                     const char* id, const char* css_class)
+{
+    if (!ctx || !ctx->ctx || !tag || !*tag) return 0;
+    ElementDocument* doc = ctx->doc;
+    if (!doc) return 0;
+
+    // ElementDocument 本身就是 <body>
+    Element* parent = parent_id && *parent_id
+        ? doc->GetElementById(String(parent_id))
+        : doc;
+    if (!parent) return 0;
+
+    ElementPtr el = doc->CreateElement(String(tag));
+    if (!el) return 0;
+
+    if (id && *id) el->SetAttribute(String("id"), String(id));
+    // class 是 RML 属性（不是 CSS 属性）：用 SetProperty 会被当 inline 声明解析而报错。
+    if (css_class && *css_class) el->SetAttribute(String("class"), String(css_class));
+
+    // ElementPtr 是 unique_ptr，必须 move；挂上后所有权交给 parent 的 children。
+    // 挂载失败时参数按值接收后被析构，不会留下半吊子节点。
+    if (!parent->AppendChild(std::move(el))) return 0;
+
+    doc->UpdateDocument();   // DOM 变更，强制重排（DirtyLayout 是 protected，用这个）
+    ctx->dirty = true;
+    return 1;
+}
+
+// 删除元素（连同子节点）。返回 1=找到并移除。
+int wg_remove_element(WG_Context* ctx, const char* id)
+{
+    if (!ctx || !ctx->ctx || !id || !*id) return 0;
+    ElementDocument* doc = ctx->doc;
+    if (!doc) return 0;
+
+    Element* el = doc->GetElementById(String(id));
+    if (!el) return 0;
+
+    Element* parent = el->GetParentNode();
+    if (parent)
+        parent->RemoveChild(el);
+
+    doc->UpdateDocument();
+    ctx->dirty = true;
+    return 1;
+}
+
+// 元素是否存在（清理动态节点时用来判断，避免重复创建）。
+int wg_has_element(WG_Context* ctx, const char* id)
+{
+    if (!ctx || !id || !*id) return 0;
+    ElementDocument* doc = ctx->doc;
+    if (!doc) return 0;
+    return doc->GetElementById(String(id)) ? 1 : 0;
+}
+
+// 设置元素的 RML 属性（不是样式）：表单控件的 value / type / placeholder / name 都走这里。
+// 属性变更会正常派发（FormControl 的 value 就是靠属性驱动的），随后强制重排。
+int wg_set_element_attribute(WG_Context* ctx, const char* id, const char* name, const char* value)
+{
+    if (!ctx || !ctx->ctx || !id || !*id || !name || !*name) return 0;
+    ElementDocument* doc = ctx->doc;
+    if (!doc) return 0;
+
+    Element* el = doc->GetElementById(String(id));
+    if (!el) return 0;
+
+    el->SetAttribute(String(name), String(value ? value : ""));
+    doc->UpdateDocument();
+    ctx->dirty = true;
+    return 1;
+}
+
+// 读元素的当前文本/值：FormControl（input / select / textarea）取 GetValue()，
+// 否则取 inner RML。返回 malloc 字符串，须经 wg_free_string 释放；失败返回 nullptr。
+char* wg_get_element_text(WG_Context* ctx, const char* id)
+{
+    if (!ctx || !ctx->ctx || !id || !*id) return nullptr;
+    ElementDocument* doc = ctx->doc;
+    if (!doc) return nullptr;
+    Element* el = doc->GetElementById(String(id));
+    if (!el) return nullptr;
+
+    Rml::String s;
+    ElementFormControl* fc = rmlui_dynamic_cast<ElementFormControl*>(el);
+    if (fc) s = fc->GetValue();
+    else s = el->GetInnerRML();
+
+    char* p = (char*)std::malloc(s.size() + 1);
+    if (!p) return nullptr;
+    std::memcpy(p, s.c_str(), s.size());
+    p[s.size()] = '\0';
+    return p;
 }
 
 int wg_update(WG_Context* ctx)

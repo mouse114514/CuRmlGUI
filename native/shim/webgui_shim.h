@@ -246,6 +246,28 @@ WG_API int  wg_set_element_text(WG_Context* ctx, const char* id, const char* tex
 /* 按 id 设置一个 RCSS 属性（动效用：尺寸/圆角/字体大小等）。value 为空则移除该属性。 */
 WG_API int  wg_set_element_property(WG_Context* ctx, const char* id, const char* property, const char* value);
 
+/* ---- 结构动态：运行时增删节点 ---- */
+
+/* 在 parent_id 指定的元素下新建一个元素并挂载（tag 为标签名，如 "div"/"input"）。
+ * parent_id 为空 → 挂到文档根 <body>。
+ * id 供后续按 id 定位；css_class 套用样式表里的类。返回 1=成功。 */
+WG_API int  wg_create_element(WG_Context* ctx, const char* parent_id, const char* tag,
+                              const char* id, const char* css_class);
+
+/* 删除按 id 找到的元素（连同子节点）。返回 1=找到并移除。 */
+WG_API int  wg_remove_element(WG_Context* ctx, const char* id);
+
+/* 元素是否存在。返回 1=存在。用于清理动态节点时避免重复创建。 */
+WG_API int  wg_has_element(WG_Context* ctx, const char* id);
+
+/* 设置元素的 RML 属性（不是样式）：表单控件的 value / type / placeholder / name 都走这里。
+ * 返回 1=成功。 */
+WG_API int  wg_set_element_attribute(WG_Context* ctx, const char* id, const char* name, const char* value);
+
+/* 读元素当前文本/值：FormControl（input/select/textarea）取 GetValue()，
+ * 否则取 inner RML。返回 malloc 字符串，须经 wg_free_string 释放；失败返回 NULL。 */
+WG_API char* wg_get_element_text(WG_Context* ctx, const char* id);
+
 /* ---- 帧 ---- */
 WG_API int  wg_update(WG_Context* ctx); /* 推进 RmlUi 一帧（内部仅在脏时排版）。
                                           RmlUi 6.3 的 Context::Update() 无条件返回 true，

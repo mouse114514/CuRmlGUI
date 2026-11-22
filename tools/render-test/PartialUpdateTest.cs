@@ -174,7 +174,7 @@ namespace CuRmlGUI.RenderTest
         }
 
         /// <summary>与 WebGuiView.Update 完全相同的两遍流程。</summary>
-        private static bool Step(SkiaCompositor comp, IntPtr ctx, out SKRect dirty)
+        internal static bool Step(SkiaCompositor comp, IntPtr ctx, out SKRect dirty)
         {
             NativeMethods.wg_update(ctx);
             comp.BeginRecordPass();
@@ -207,7 +207,7 @@ namespace CuRmlGUI.RenderTest
             return diff;
         }
 
-        private static void SavePng(SKBitmap bmp, string name)
+        internal static void SavePng(SKBitmap bmp, string name)
         {
             try
             {
@@ -222,7 +222,7 @@ namespace CuRmlGUI.RenderTest
             catch (Exception e) { Console.WriteLine("  PNG save failed: " + e.Message); }
         }
 
-        private static IntPtr CreateContext(SkiaCompositor comp, string fontPath, string family, bool flip, int w, int h)
+        internal static IntPtr CreateContext(SkiaCompositor comp, string fontPath, string family, bool flip, int w, int h)
         {
             s_draw = (u, g, v, vc, i, ic, t, tx, ty) => comp.DrawGeometry((ulong)g, v, vc, i, ic, (ulong)t, tx, ty);
             s_create = (u, t, rgba, cw, ch) => comp.CreateTexture((ulong)t, rgba, cw, ch);
