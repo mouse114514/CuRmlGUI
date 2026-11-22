@@ -7,11 +7,12 @@ using UnityEngine.UI;
 namespace CuRmlGUI.UiSkin
 {
     /// <summary>
-    /// 暂停菜单替代（布局来自 Prefab 静态数据，不运行时读取）：
-    ///   Image 600×600、Text 555.72×197.04（居中）
-    ///   Return 120×120 @ (-240,-349)、Suicide 120×120 @ (0,-421.2)、Settings 120×120 @ (240,-349)
-    /// 全部以 Canvas 中心为锚点（Prefab 实测）。RmlUi 按这些固定值绘制玻璃；
-    /// 按钮点击代理回 PauseHandler 对应按钮的 onClick。
+    /// 暂停菜单替代（规范 CuRmlGUI API + 纯 RML/CSS）：
+    ///   view.LoadDocument(rml, LiquidGlassTheme.Css + 本菜单 CSS)  ← 纯网页
+    ///   view.EnableGpuGlass([...]).CornerRadius = 300               ← 库自带的 GPU 磨砂玻璃
+    ///   输入用 view.MouseDown/Up，渲染用 view.Update/PresentOnGui，事件用 view.ElementEvent
+    /// 布局来自 Prefab（Image 600×600、Text 555.72×197.04、三按钮 120×120 @ 对应位置），
+    /// 圆形靠 CSS border-radius + GPU glass 的圆角/clamp。原生 pauseContainer 仅隐藏绘制。
     /// </summary>
     public sealed class PauseMenuSkin : MonoBehaviour
     {
@@ -21,6 +22,7 @@ namespace CuRmlGUI.UiSkin
         private bool _loaded;
         private string _family = "Liberation Sans";
         private int _w, _h;
+        private string _lastText = "";
 
         private void Update()
         {
@@ -34,6 +36,7 @@ namespace CuRmlGUI.UiSkin
             if (w != _w || h != _h) { _w = w; _h = h; _view.SetSize(w, h, UiScale()); }
 
             HideNative(ph);
+            UpdateText(ph);
             try { _view.Update(); ForwardMouse(); } catch (Exception e) { Log?.LogError("[CuRmlGUI] PauseMenuSkin: " + e); }
         }
 
@@ -53,8 +56,13 @@ namespace CuRmlGUI.UiSkin
             LoadFonts();
             _view.ElementEvent += OnElement;
             _view.LoadDocument(Rml, LiquidGlassTheme.Css + Css.Replace("__FAMILY__", _family));
+
+            // 库自带的 GPU 液态玻璃（磨砂 + 圆角网格）。CornerRadius=300：600×600→300(圆)，120×120→60(圆，clamp)。
+            var glass = _view.EnableGpuGlass(new[] { "panel", "return", "suicide", "settings" });
+            glass.CornerRadius = 300;
+
             _loaded = true;
-            Log?.LogInfo("[CuRmlGUI] Pause menu replaced (layout from Prefab).");
+            Log?.LogInfo("[CuRmlGUI] Pause menu replaced (WebGuiView.LoadDocument + EnableGpuGlass).");
         }
 
         /// <summary>只隐藏原生暂停菜单的绘制（针对 pauseContainer，不扫描）。</summary>
@@ -64,6 +72,16 @@ namespace CuRmlGUI.UiSkin
             if (root == null) return;
             var crs = root.GetComponentsInChildren<CanvasRenderer>(true);
             for (int i = 0; i < crs.Length; i++) crs[i].cull = true;
+        }
+
+        /// <summary>文字直接取原版 pauseText（运行时动态语录），不写死。</summary>
+        private void UpdateText(global::PauseHandler ph)
+        {
+            if (_view == null || ph.pauseText == null) return;
+            string t = ph.pauseText.text ?? "";
+            if (t == _lastText) return;
+            _lastText = t;
+            _view.SetElementText("ptext", t);
         }
 
         private void OnElement(string type, string id)
@@ -93,7 +111,6 @@ namespace CuRmlGUI.UiSkin
             }
         }
 
-        /// <summary>Canvas 的运行时 UI 缩放（PlayerCamera.uiScale）；布局用 UI 单位，dpiScale 抵消它。</summary>
         private static float UiScale()
         {
             try { return global::PlayerCamera.main != null ? global::PlayerCamera.uiScale : 1f; }
@@ -109,8 +126,7 @@ namespace CuRmlGUI.UiSkin
             if (File.Exists(cjk)) _view.LoadFont(cjk);
         }
 
-        // 布局全部来自 Prefab（单位：Canvas ui），用 50% + margin 以中心为锚点。
-        // 注意：RmlUi 的 top 向下为正；Unity anchoredPosition.y 向上为正，故取负后再减去半高。
+        // 布局全部来自 Prefab（Canvas UI 单位，50% + margin 以中心为锚点）。
         private const string Rml = @"
 <rml>
 <head></head>
@@ -128,7 +144,6 @@ namespace CuRmlGUI.UiSkin
         private const string Css = @"
 body { width: 100%; height: 100%; font-family: __FAMILY__; color: #ffffff; background-color: rgba(0,0,0,0.35); }
 #pr { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-/* 面板与按钮沿用 LiquidGlassTheme 的 .card / .lg-button 玻璃样式，仅覆盖圆角为圆形（px 半径）。 */
 #panel { position: absolute; left: 50%; top: 50%; width: 600px; height: 600px; margin-left: -300px; margin-top: -300px; border-radius: 300px; }
 #ptext { position: absolute; left: 50%; top: 50%; width: 555.72px; height: 197.04px; margin-left: -277.86px; margin-top: -98.52px;
   min-height: 60px; text-align: center; font-size: 22px; color: #ffffff; }
