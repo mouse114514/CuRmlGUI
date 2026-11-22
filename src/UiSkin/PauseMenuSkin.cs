@@ -39,6 +39,7 @@ namespace CuRmlGUI.UiSkin
         private bool _loggedOnce;
         private bool _uiShown = true;
         private bool _wasPaused;
+        private int _pausedFrames;
         private string _tipNameCache, _tipDescCache;
         private float _tipOpacity = -1f;
 
@@ -52,6 +53,7 @@ namespace CuRmlGUI.UiSkin
             {
                 if (_view != null) _view.MaxRenderFps = 20f;
                 _wasPaused = false;
+                _pausedFrames = 0;
                 return;
             }
 
@@ -62,6 +64,8 @@ namespace CuRmlGUI.UiSkin
             if (!_wasPaused)
             {
                 _wasPaused = true;
+                _pausedFrames = 0;
+                _loggedOnce = false;
                 if (_view.GpuGlass != null) _view.GpuGlass.MarkSourceDirty();
             }
 
@@ -79,6 +83,7 @@ namespace CuRmlGUI.UiSkin
             if (!settings)
             {
                 if (!_loggedOnce) { _loggedOnce = true; LogSlots(); LogGeometry(ph); }
+            else if (++_pausedFrames == 20) LogGeometry(ph);
                 SyncQuitTint(ph);
                 SyncTooltips();
                 UpdateText(ph);
