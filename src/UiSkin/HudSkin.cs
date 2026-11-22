@@ -34,7 +34,9 @@ namespace CuRmlGUI.UiSkin
         private int _w, _h;
         private Transform _mainView;
 
-        private TextMeshProUGUI _status1, _status2, _holding, _holdingSub;
+        // 文本源（TMP 或 UI.Text，游戏用 TMP，fallback 兼容）：0=status1 1=status2 2=holding 3=sub
+        private readonly Component[] _src = new Component[4];
+        private static readonly string[] SrcIds = { "status1t", "status2t", "holdingt", "holdingSubT" };
         private Button _craftButton;
         private CanvasRenderer[] _craftRenderers;
 
@@ -97,24 +99,32 @@ namespace CuRmlGUI.UiSkin
 
         private void ResolveComponents()
         {
-            _status1 = FindTmp("Status1");
-            _status2 = FindTmp("Status2");
-            _holding = FindTmp("CurrentlyHolding");
-            _holdingSub = FindTmp("CurrentlyHolding (1)");
+            _src[0] = FindComp("Status1");
+            _src[1] = FindComp("Status2");
+            _src[2] = FindComp("CurrentlyHolding");
+            _src[3] = FindComp("CurrentlyHolding (1)");
 
             var craft = _mainView.Find("CraftButton");
             _craftButton = craft != null ? craft.GetComponent<Button>() : null;
             _craftRenderers = craft != null ? craft.GetComponentsInChildren<CanvasRenderer>(true) : null;
 
-            Log?.LogInfo("[CuRmlGUI] hud components: s1=" + (_status1 != null) + " s2=" + (_status2 != null)
-                + " holding=" + (_holding != null) + " sub=" + (_holdingSub != null)
+            Log?.LogInfo("[CuRmlGUI] hud components: s1=" + (_src[0] != null) + " s2=" + (_src[1] != null)
+                + " holding=" + (_src[2] != null) + " sub=" + (_src[3] != null)
                 + " craft=" + (_craftButton != null));
         }
 
-        private TextMeshProUGUI FindTmp(string name)
+        private Component FindComp(string name)
         {
             var t = _mainView.Find(name);
-            return t != null ? t.GetComponent<TextMeshProUGUI>() : null;
+            if (t == null) return null;
+            return (Component)(t.GetComponent<TextMeshProUGUI>() ?? (Component)t.GetComponent<UnityEngine.UI.Text>());
+        }
+
+        private static string ReadText(Component c)
+        {
+            if (c is TextMeshProUGUI t) return t.text;
+            if (c is UnityEngine.UI.Text u) return u.text;
+            return "";
         }
 
         private void BuildDocument()
@@ -143,30 +153,26 @@ namespace CuRmlGUI.UiSkin
         {
             if (_craftRenderers != null)
                 for (int i = 0; i < _craftRenderers.Length; i++) _craftRenderers[i].cull = true;
-            if (_status1 != null) Cull(_status1);
-            if (_status2 != null) Cull(_status2);
-            if (_holding != null) Cull(_holding);
-            if (_holdingSub != null) Cull(_holdingSub);
+            for (int i = 0; i < _src.Length; i++) Cull(_src[i]);
         }
 
-        private static void Cull(TextMeshProUGUI t)
+        private static void Cull(Component c)
         {
-            if (t == null) return;
-            var cr = t.GetComponent<CanvasRenderer>();
+            if (c == null) return;
+            var cr = c.GetComponent<CanvasRenderer>();
             if (cr != null) cr.cull = true;
         }
 
         private void SyncTexts()
         {
-            SetText("status1t", ref _s1, _status1);
-            SetText("status2t", ref _s2, _status2);
-            SetText("holdingt", ref _hd, _holding);
-            SetText("holdingSubT", ref _hs, _holdingSub);
+            SetText("status1t", ref _s1, ReadText(_src[0]));
+            SetText("status2t", ref _s2, ReadText(_src[1]));
+            SetText("holdingt", ref _hd, ReadText(_src[2]));
+            SetText("holdingSubT", ref _hs, ReadText(_src[3]));
         }
 
-        private void SetText(string id, ref string cache, TextMeshProUGUI src)
+        private void SetText(string id, ref string cache, string t)
         {
-            string t = src != null ? src.text ?? "" : "";
             if (cache == t) return;
             cache = t;
             _view.SetElementText(id, t);
