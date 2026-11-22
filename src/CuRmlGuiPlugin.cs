@@ -1,5 +1,6 @@
 using System;
 using BepInEx;
+using BepInEx.Configuration;
 using BepInEx.Logging;
 
 namespace CuRmlGUI
@@ -19,12 +20,13 @@ namespace CuRmlGUI
 
         internal static new ManualLogSource Logger;
 
+        private ConfigEntry<bool> _menuSkin;
+
         private void Awake()
         {
             Logger = base.Logger;
             Logger.LogInfo($"{Name} v{Version} loaded. (library mod)");
 
-            // 预加载原生运行时，尽早暴露 ABI/依赖问题。
             try
             {
                 Native.NativeLoader.EnsureLoaded();
@@ -33,6 +35,18 @@ namespace CuRmlGUI
             catch (Exception e)
             {
                 Logger.LogError("Failed to load native runtime: " + e);
+                return;
+            }
+
+            _menuSkin = Config.Bind(
+                "UiSkin", "MainMenu", true,
+                "把主菜单按钮用 RmlUi Liquid Glass 重绘（点击代理回原生交互）。" +
+                "若按钮位置/点击异常，改 false 关闭。");
+
+            if (_menuSkin.Value)
+            {
+                var m = gameObject.AddComponent<UiSkin.MainMenuSkin>();
+                m.Log = Logger;
             }
         }
 
