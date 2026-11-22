@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using BepInEx.Logging;
 using TMPro;
@@ -66,6 +68,12 @@ namespace CuRmlGUI.UiSkin
         private GameObject _holdingPlateGo;
         private bool _plateShown = true;
 
+        // 状态图标行（moodles）：运行时动态生成，每 ~0.5s 清空重建。
+        // 用结构动态 DOM 为每个原版 moodle 补一块玻璃底；native 底板改透明，内层图标保持原版渲染。
+        private Transform _moodlesRoot;
+        private readonly Dictionary<string, Transform> _moodleTiles = new Dictionary<string, Transform>();
+        private readonly Dictionary<string, string> _moodlePos = new Dictionary<string, string>();
+
         private void Update()
         {
             if (!EnsureMainView()) return;
@@ -78,6 +86,7 @@ namespace CuRmlGUI.UiSkin
 
             HideNative();
             SyncTexts();
+            SyncMoodles();
 
             try { _view.Update(); ForwardMouse(); }
             catch (Exception e) { Log?.LogError("[CuRmlGUI] HudSkin: " + e); }
@@ -114,6 +123,11 @@ namespace CuRmlGUI.UiSkin
             _view.ElementEvent += OnElement;
 
             ResolveComponents();
+            if (_moodlesRoot == null)
+            {
+                _moodlesRoot = FindDeep(_mainView, "Moodles");
+                if (_moodlesRoot == null) Log?.LogWarning("[CuRmlGUI] hud: Moodles root not found.");
+            }
             RegisterIcon("itemcraft");
             BuildDocument();
 
@@ -329,6 +343,99 @@ namespace CuRmlGUI.UiSkin
             if (c is TextMeshProUGUI t) return t.text;
             if (c is UnityEngine.UI.Text u) return u.text;
             return "";
+        }
+
+        // ------------------------------------------------------------------ 状态图标行（moodles）
+
+        /// <summary>
+        /// 为每个原版 moodle 补一块玻璃底，并把原版「黑底白框」底板改成透明（保留内层图标 + tooltip）。
+        ///
+        /// <para>moodles 是运行时动态生成的（<c>MoodleManager.AddMoodle</c>，每 ~0.5s 清空重建），
+        /// 所以这里用<b>结构动态 DOM</b>（<see cref="WebGuiView.CreateElement"/>）按 moodle 的
+        /// <c>type</c> 建一一对应的玻璃块，跨重建不闪烁；位置用世界角点换算（÷uiScale 回到参考分辨率），
+        /// 兼容任意运行时布局（横排 / 侧边栏）。</para>
+        /// </summary>
+        private void SyncMoodles()
+        {
+            if (_moodlesRoot == null || _view == null) return;
+
+            var seen = new HashSet<string>();
+            for (int i = 0; i < _moodlesRoot.childCount; i++)
+            {
+                Transform child = _moodlesRoot.GetChild(i);
+                var moodle = child.GetComponent<Moodle>();
+                if (moodle == null) continue;              // 跳过 bonus "+N" 等非 moodle 节点
+                if (string.IsNullOrEmpty(moodle.type)) continue;
+
+                var bg = child.GetComponent<Image>();
+                if (bg != null) bg.color = Color.clear;    // 原版「黑底白框」→ 透明，只留内层图标
+
+                var rt = child as RectTransform;
+                if (rt == null) continue;
+
+                // 世界角点 → 屏幕像素 → 参考分辨率（doc 坐标 = screen px ÷ uiScale）
+                var corners = new Vector3[4];
+                rt.GetWorldCorners(corners);
+                Vector2 tl = RectTransformUtility.WorldToScreenPoint(null, corners[1]);
+                Vector2 br = RectTransformUtility.WorldToScreenPoint(null, corners[3]);
+                float scale = Mathf.Max(0.01f, UiScale());
+                float left = tl.x / scale;
+                float top = (Screen.height - tl.y) / scale;
+                float w = (br.x - tl.x) / scale;
+                float h = (br.y - tl.y) / scale;
+
+                string id = "mood_" + moodle.type;
+                seen.Add(id);
+                _moodleTiles[id] = child;
+
+                if (!_view.HasElement(id))
+                    _view.CreateElement(null, "div", id, "moodTile");
+
+                string pos = Fmt(left) + "," + Fmt(top) + "," + Fmt(w) + "," + Fmt(h);
+                if (!_moodlePos.TryGetValue(id, out string old) || old != pos)
+                {
+                    _moodlePos[id] = pos;
+                    _view.SetElementProperty(id, "left", Fmt(left) + "px");
+                    _view.SetElementProperty(id, "top", Fmt(top) + "px");
+                    _view.SetElementProperty(id, "width", Fmt(w) + "px");
+                    _view.SetElementProperty(id, "height", Fmt(h) + "px");
+                }
+
+                // 原版在 woundView 打开且 showSideMoodles 为假时会 disable 底板 → 我们同步隐藏
+                bool nativeShown = bg != null && bg.enabled;
+                _view.SetElementProperty(id, "display", nativeShown ? "" : "none");
+            }
+
+            // 删除已经消失的 moodle 的玻璃块
+            if (_moodleTiles.Count == seen.Count) return;
+            List<string> gone = null;
+            foreach (var kv in _moodleTiles)
+                if (!seen.Contains(kv.Key))
+                    (gone ?? (gone = new List<string>())).Add(kv.Key);
+            if (gone == null) return;
+            foreach (string id in gone)
+            {
+                _view.RemoveElement(id);
+                _moodleTiles.Remove(id);
+                _moodlePos.Remove(id);
+            }
+        }
+
+        private static string Fmt(float v)
+        {
+            return ((float)Math.Round(v * 100f) / 100f).ToString("0.##", CultureInfo.InvariantCulture);
+        }
+
+        private static Transform FindDeep(Transform root, string name)
+        {
+            if (root == null) return null;
+            if (root.name == name) return root;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                var r = FindDeep(root.GetChild(i), name);
+                if (r != null) return r;
+            }
+            return null;
         }
 
         // ------------------------------------------------------------------ 输入

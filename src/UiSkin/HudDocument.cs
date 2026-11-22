@@ -124,6 +124,16 @@ body { width: 100%; height: 100%; font-family: __FAMILY__; color: #ffffff;
       inset 0 1px 1px rgba(255,255,255,0.36),
       inset 0 -1px 1px rgba(255,255,255,0.14),
       0 2px 8px rgba(0,0,0,0.28); }
+
+/* ===== 状态图标（moodles）玻璃块 =====
+   HudSkin 按 moodle 运行时位置动态创建；半透明玻璃，内层原版图标从底下透出来。 */
+.moodTile { position: absolute; border-radius: 12px; pointer-events: none;
+  background-color: rgba(255,255,255,0.08);
+  border-width: 1px; border-color: rgba(255,255,255,0.18);
+  box-shadow:
+      inset 0 1px 1px rgba(255,255,255,0.26),
+      inset 0 -1px 1px rgba(255,255,255,0.08),
+      0 2px 8px rgba(0,0,0,0.20); }
 ";
     }
 }
