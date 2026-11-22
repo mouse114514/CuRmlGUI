@@ -192,6 +192,7 @@ namespace CuRmlGUI.Render
         private SKCanvas _clipMaskCanvas;
         private SKImage _clipMaskImage;   // FromPixels 缓存（共享位图，不拷贝）；遮罩变更时失效
         private SKPath _clipMaskPath;     // 单次 Set 的遮罩几何（可直接用 ClipPath，省掉分层+DstIn）
+        private ulong _clipMaskPathHash;  // 路径点哈希（局部更新用：同形状每帧给同样的值）
         private bool _maskedByPath;       // 当前 BeginMaskedDraw 是否使用了 ClipPath
 
         // ---- 性能统计（诊断用；TakeStats 读取后清零）----
@@ -457,6 +458,7 @@ namespace CuRmlGUI.Render
             _clipMaskValid = false;
             _clipMaskPath?.Dispose();
             _clipMaskPath = null;
+            _clipMaskPathHash = 0;
             _dirty = true;
         }
 
@@ -748,6 +750,7 @@ namespace CuRmlGUI.Render
             {
                 _clipMaskPath?.Dispose();
                 _clipMaskPath = null;
+                _clipMaskPathHash = 0;
             }
             _dirty = true;
         }
@@ -842,6 +845,7 @@ namespace CuRmlGUI.Render
                 if (operation == 0)
                 {
                     _clipMaskPath = path;
+                    _clipMaskPathHash = HashPath(0, path);
                     path = null;   // 所有权移交给字段
                 }
             }
@@ -985,16 +989,16 @@ namespace CuRmlGUI.Render
             return h;
         }
 
-        private static ulong HashFloat(ulong h, float v)
+        private static unsafe ulong HashFloat(ulong h, float v)
         {
-            uint bits = (uint)BitConverter.ToInt32(BitConverter.GetBytes(v), 0);
+            uint bits = *(uint*)&v;
             h ^= bits;
             h *= 1099511628211UL;
             return h;
         }
 
         /// <summary>把裁剪路径的点序列并入哈希（路径每帧重建，但同样的形状给出同样的点）。</summary>
-        private static ulong HashPath(ulong h, SKPath path)
+        private static unsafe ulong HashPath(ulong h, SKPath path)
         {
             SKPoint[] pts = path.Points;
             h = HashFloat(h, pts?.Length ?? 0);
@@ -1027,7 +1031,7 @@ namespace CuRmlGUI.Render
             h = HashFloat(h, _clipMaskEnabled ? 1f : 0f);
             // 裁剪遮罩每帧都会被重新栅格化（同一个 `Set` 会给出同样的路径点），
             // 所以用**路径本身**而不是计数器：计数器每帧递增，会让所有绘制都被判定为“变了”。
-            if (_clipMaskPath != null) h = HashPath(h, _clipMaskPath);
+            if (_clipMaskPath != null) { h ^= _clipMaskPathHash; h *= 1099511628211UL; }
 
             _curCmds.Add(new DrawCmd
             {
