@@ -30,12 +30,12 @@ namespace CuRmlGUI.UiSkin
 <body>
   <div id=""pr"">
     <div id=""bg""></div>
-    <div id=""panel"" class=""card""></div>
+    <div id=""panel""></div>
     <div id=""spec""></div>
     <div id=""ptext"">PAUSED</div>
-    <button id=""left"" class=""lg-button pb""></button>
-    <button id=""middle"" class=""lg-button pb""></button>
-    <button id=""right"" class=""lg-button pb""></button>
+    <button id=""left"" class=""pb""></button>
+    <button id=""middle"" class=""pb""></button>
+    <button id=""right"" class=""pb""></button>
     <div id=""tip""><div id=""tipName"" class=""tipn""></div><div id=""tipDesc"" class=""tipd""></div></div>
   </div>
 </body>
@@ -48,13 +48,13 @@ body { width: 100%; height: 100%; font-family: __FAMILY__; color: #ffffff; }
 /* 面板：预设 .card 的光影（inset 边缘光 + 对角 sheen + 外投影），只改位置/尺寸/圆角与透明度 */
 #panel { position: absolute; left: 50%; top: 50%; width: 600px; height: 600px;
   margin-left: -300px; margin-top: -300px; border-radius: 300px;
-  background-color: rgba(255,255,255,0.06);
-  border-width: 1px; border-color: rgba(255,255,255,0.28);
-  decorator: linear-gradient(135deg, rgba(255,255,255,0.20) 0%, rgba(255,255,255,0.07) 100%);
+  background-color: rgba(255,255,255,0.02);
+  border-width: 1px; border-color: rgba(255,255,255,0.26);
+  decorator: linear-gradient(180deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.03) 14%, rgba(255,255,255,0.00) 32%);
   box-shadow: 0 24px 48px rgba(0,0,0,0.35),
               inset 2px 2px 1px -1px rgba(255,255,255,0.70),
               inset -1px -1px 1px -1px rgba(255,255,255,0.35),
-              inset 0 0 24px 4px rgba(255,255,255,0.06); }
+              inset 0 0 18px 2px rgba(255,255,255,0.05); }
 #ptext { position: absolute; left: 50%; top: 50%; width: 555.72px; height: 197.04px;
   margin-left: -277.86px; margin-top: -98.52px;
   min-height: 40px; text-align: center; font-size: 22px; color: #ffffff; }
@@ -63,9 +63,9 @@ body { width: 100%; height: 100%; font-family: __FAMILY__; color: #ffffff; }
   decorator: image(icon:spot contain); pointer-events: none; }
 /* 按钮：预设 .lg-button（白 0.20 玻璃 + 1px 边 + 顶部内高光），只把圆角改圆 */
 .pb { position: absolute; width: 120px; height: 120px; border-radius: 60px;
-  background-color: rgba(255,255,255,0.08);
-  border-width: 1px; border-color: rgba(255,255,255,0.24);
-  decorator: linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.05) 55%, rgba(255,255,255,0.00) 100%);
+  background-color: rgba(255,255,255,0.03);
+  border-width: 1px; border-color: rgba(255,255,255,0.22);
+  decorator: linear-gradient(180deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.03) 30%, rgba(255,255,255,0.00) 60%);
   box-shadow: inset 1px 1px 1px -1px rgba(255,255,255,0.80),
               inset -1px -1px 1px -1px rgba(255,255,255,0.30),
               0 6px 16px rgba(0,0,0,0.25); }
