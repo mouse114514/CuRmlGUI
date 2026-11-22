@@ -47,10 +47,17 @@ namespace CuRmlGUI.UiSkin
         private void Update()
         {
             var ph = global::PauseHandler.main;
-            if (ph == null || !ph.isPaused) return;
+            if (ph == null || !ph.isPaused)
+            {
+                if (_view != null) _view.MaxRenderFps = 20f;
+                return;
+            }
 
             if (!_loaded) Init();
             if (_view == null) return;
+
+            // tooltip/悬停要跟手：暂停期间把重绘上限提到 60fps（静止时本来也不会重绘）。
+            _view.MaxRenderFps = 60f;
 
             int w = Mathf.Max(1, Screen.width), h = Mathf.Max(1, Screen.height);
             if (w != _w || h != _h) { _w = w; _h = h; _view.SetSize(w, h, UiScale()); }

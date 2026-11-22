@@ -30,6 +30,10 @@ namespace CuRmlGUI.UiSkin
 <body>
   <div id=""pr"">
     <div id=""bg""></div>
+    <div id=""panelGlow""></div>
+    <div id=""glowL""></div>
+    <div id=""glowM""></div>
+    <div id=""glowR""></div>
     <div id=""panel""></div>
     <div id=""ptext"">PAUSED</div>
     <button id=""left"" class=""pb""></button>
@@ -44,18 +48,38 @@ namespace CuRmlGUI.UiSkin
 body { width: 100%; height: 100%; font-family: __FAMILY__; color: #ffffff; }
 #pr { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 #bg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.55); }
-/* 面板：只有底色 + 1px 淡边，没有任何阴影/装饰器 */
+/* 泛光：独立贴图元素，坐标和面板用同一套锚点；不参与任何 transform / box-shadow。
+   （box-shadow 会把元素背景烘焙进阴影纹理，尺寸/偏移一有偏差就出现重影，所以不用。） */
+#panelGlow { position: absolute; left: 50%; top: 50%; width: 800px; height: 800px;
+  margin-left: -400px; margin-top: -400px; opacity: 0.16;
+  decorator: image(icon:glow contain); pointer-events: none; }
+#glowL { position: absolute; left: 50%; top: 50%; width: 220px; height: 220px; margin-left: -350px; margin-top: 239px;
+  opacity: 0.20; decorator: image(icon:spot contain); pointer-events: none; }
+#glowM { position: absolute; left: 50%; top: 50%; width: 220px; height: 220px; margin-left: -110px; margin-top: 311px;
+  opacity: 0.20; decorator: image(icon:spot contain); pointer-events: none; }
+#glowR { position: absolute; left: 50%; top: 50%; width: 220px; height: 220px; margin-left: 130px; margin-top: 239px;
+  opacity: 0.20; decorator: image(icon:spot contain); pointer-events: none; }
+/* 面板：玻璃底色 + 1px 淡边 + 顶部到中段的镜面高光（线性渐变，走 shader，不碰阴影纹理） */
 #panel { position: absolute; left: 50%; top: 50%; width: 600px; height: 600px;
   margin-left: -300px; margin-top: -300px; border-radius: 300px;
-  background-color: rgba(28,32,42,0.72);
-  border-width: 1px; border-color: rgba(255,255,255,0.14); }
+  background-color: rgba(28,32,42,0.62);
+  border-width: 1px; border-color: rgba(255,255,255,0.18);
+  decorator: linear-gradient(180deg,
+      rgba(255,255,255,0.18) 0%,
+      rgba(255,255,255,0.05) 26%,
+      rgba(255,255,255,0.00) 60%,
+      rgba(255,255,255,0.04) 100%); }
 #ptext { position: absolute; left: 50%; top: 50%; width: 555.72px; height: 197.04px;
   margin-left: -277.86px; margin-top: -98.52px;
   min-height: 40px; text-align: center; font-size: 22px; color: #ffffff; }
 /* 按钮：底色 + 1px 淡边 + 图标 */
 .pb { position: absolute; width: 120px; height: 120px; border-radius: 60px;
-  background-color: rgba(16,20,28,0.60);
-  border-width: 1px; border-color: rgba(255,255,255,0.20); }
+  background-color: rgba(16,20,28,0.52);
+  border-width: 1px; border-color: rgba(255,255,255,0.26);
+  decorator: linear-gradient(180deg,
+      rgba(255,255,255,0.22) 0%,
+      rgba(255,255,255,0.05) 42%,
+      rgba(255,255,255,0.00) 72%); }
 #left   { left: 50%; top: 50%; margin-left: -300px; margin-top: 289px; decorator: image(__ICON_LEFT__ contain); }
 #middle { left: 50%; top: 50%; margin-left: -60px;  margin-top: 361px; decorator: image(__ICON_MIDDLE__ contain); }
 #right  { left: 50%; top: 50%; margin-left: 180px;  margin-top: 289px; decorator: image(__ICON_RIGHT__ contain); }
