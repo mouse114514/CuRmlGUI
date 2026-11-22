@@ -87,7 +87,6 @@ namespace CuRmlGUI.UiSkin
                 SyncQuitTint(ph);
                 SyncTooltips();
                 UpdateText(ph);
-                UpdateSpec();
                 try { _view.Update(); ForwardMouse(); } catch (Exception e) { Log?.LogError("[CuRmlGUI] PauseMenuSkin: " + e); }
             }
             else
@@ -102,6 +101,30 @@ namespace CuRmlGUI.UiSkin
             var ph = global::PauseHandler.main;
             if (ph == null || !ph.isPaused) return;
             _view.PresentOnGui();
+
+            // 鼠标镜面高光：走 GPU blit，不经过 RmlUi 文档（否则鼠标一动物理上就在全屏重绘）
+            if (!IsSettingsOpen() && ph.pauseProgress > 0.5f)
+            {
+                EnsureSpecTexture();
+                if (_specTex != null) DrawSpecular(_specTex);
+            }
+        }
+
+        private void EnsureSpecTexture()
+        {
+            if (_specTex != null) return;
+            byte[] rgba = IconAssets.Load("spot");
+            if (rgba == null) return;
+            int size = IconAssets.SizeOf("spot");
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                name = "CuRmlGUI-Spec",
+            };
+            tex.LoadRawTextureData(rgba);
+            tex.Apply(false, false);
+            _specTex = tex;
         }
 
         private static bool IsSettingsOpen()
@@ -451,39 +474,35 @@ namespace CuRmlGUI.UiSkin
         }
 
         /// <summary>
-        /// 跟随鼠标的镜面高光：只在鼠标真的移动时更新，并且只在位置变化超过 1px 时写属性
-        /// —— 否则每帧 SetProperty 会让整个文档变脏、每帧重绘整屏（这就是空闲时掉到 30fps 的原因）。
+        /// 跟随鼠标的镜面高光：**不再经过 RML**。
+        /// RML 每一次属性变更都会让整篇文档变脏 → 全屏 CPU 光栅化 + 8MB 纹理上传，
+        /// 只要鼠标在动就会一直重绘（这就是移动时掉帧的原因）。
+        /// 现在改成在 OnGUI 里直接 GUI.DrawTexture 画一张径向贴图（GPU blit，文档保持不脏）。
         /// </summary>
-        private void UpdateSpec()
+        private void DrawSpecular(Texture2D tex)
         {
             var mp = Input.mousePosition;
             _specTarget = new Vector2(mp.x, mp.y);
-            if (!_specInit)
-            {
-                _specInit = true;
-                _specPos = _specTarget;
-            }
-            if ((_specTarget - _specPos).sqrMagnitude < 1f) return;
+            if (!_specInit) { _specInit = true; _specPos = _specTarget; }
 
             float k = 1f - Mathf.Exp(-Time.unscaledDeltaTime * 14f);
             _specPos = Vector2.Lerp(_specPos, _specTarget, k);
 
-            float dpi = _view.DpiScale;
-            const float halfSize = 310f;
-            float left = _specPos.x / dpi - halfSize;
-            float top = (Screen.height - _specPos.y) / dpi - halfSize;
-            if (Mathf.Abs(left - _specLeft) > 1f || Mathf.Abs(top - _specTop) > 1f)
+            const float size = 620f;
+            var rect = new Rect(_specPos.x - size * 0.5f, Screen.height - _specPos.y - size * 0.5f, size, size);
+
+            var prev = GUI.color;
+            try
             {
-                _specLeft = left;
-                _specTop = top;
-                _view.SetElementProperty("spec", "left", F(left) + "px");
-                _view.SetElementProperty("spec", "top", F(top) + "px");
+                GUI.color = new Color(1f, 1f, 1f, 0.10f);
+                GUI.DrawTexture(rect, tex, ScaleMode.StretchToFill, true);
             }
+            finally { GUI.color = prev; }
         }
 
         private Vector2 _specTarget, _specPos;
-        private float _specLeft = float.NaN, _specTop = float.NaN;
         private bool _specInit;
+        private Texture2D _specTex;
 
         private static string F(float v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
     }

@@ -31,7 +31,6 @@ namespace CuRmlGUI.UiSkin
   <div id=""pr"">
     <div id=""bg""></div>
     <div id=""panel""></div>
-    <div id=""spec""></div>
     <div id=""ptext"">PAUSED</div>
     <button id=""left"" class=""pb""></button>
     <button id=""middle"" class=""pb""></button>
@@ -59,8 +58,7 @@ body { width: 100%; height: 100%; font-family: __FAMILY__; color: #ffffff; }
   margin-left: -277.86px; margin-top: -98.52px;
   min-height: 40px; text-align: center; font-size: 22px; color: #ffffff; }
 /* 跟随鼠标的镜面高光（参考实现里的 radial-gradient at cursor，用径向贴图近似） */
-#spec { position: absolute; left: 0; top: 0; width: 620px; height: 620px; opacity: 0.10;
-  decorator: image(icon:spot contain); pointer-events: none; }
+#spec_removed_placeholder { display: none; }
 /* 按钮：预设 .lg-button（白 0.20 玻璃 + 1px 边 + 顶部内高光），只把圆角改圆 */
 .pb { position: absolute; width: 120px; height: 120px; border-radius: 60px;
   background-color: rgba(255,255,255,0.03);
