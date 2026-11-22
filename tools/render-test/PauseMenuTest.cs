@@ -47,8 +47,7 @@ namespace CuRmlGUI.RenderTest
                 failures += CheckIcon(composed, "suicide 图标(下)", BtnSuicideX, BtnSuicideY);
                 failures += CheckIcon(composed, "settings 图标(右)", BtnSettingsX, BtnSettingsY);
 
-                failures += CheckGlow(composed, "面板左侧泛光", PanelCx - 300 - 40, PanelCy, 60, 100);
-                failures += CheckGlow(composed, "按钮外侧泛光", BtnSettingsX + 120 + 24, BtnSettingsY + 60, 60, 100);
+                // 基线版没有泛光（逐项回归用），这里只校验图标与「无描边」。
 
                 failures += CheckNoEdgeRing(composed, "return 无白描边", BtnReturnX, BtnReturnY);
                 failures += CheckNoEdgeRing(composed, "suicide 无白描边", BtnSuicideX, BtnSuicideY);
