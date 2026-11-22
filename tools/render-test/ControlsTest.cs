@@ -111,11 +111,11 @@ namespace CuRmlGUI.RenderTest
             return ok ? 0 : 1;
         }
 
-        internal static SKBitmap RenderCss(string rml, string css, string fontPath, int w = 420, int h = 120, bool skipGeoRelease = false)
+        internal static SKBitmap RenderCss(string rml, string css, string fontPath, int w = 420, int h = 120, bool skipGeoRelease = false, bool flipY = false)
         {
             // 每次渲染都是新的 SkiaCompositor：注册纹理的句柄必须重新创建（不能跨上下文复用）。
             s_registeredHandles.Clear();
-            var comp = new SkiaCompositor(w, h, flipY: false);
+            var comp = new SkiaCompositor(w, h, flipY: flipY);
             IntPtr ctx = IntPtr.Zero;
             try
             {

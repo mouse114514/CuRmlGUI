@@ -207,6 +207,34 @@ namespace CuRmlGUI.Render
         /// <summary>整张位图的字节数（Width * Height * 4）。</summary>
         public int ByteSize => Width * Height * 4;
 
+        /// <summary>
+        /// 把最终画面拷成**直通 alpha**（非预乘）的 RGBA 字节。
+        /// <para>
+        /// 为什么需要：Unity 的 <c>GUI.DrawTexture(..., alphaBlend:true)</c> 用
+        /// <c>SrcAlpha / OneMinusSrcAlpha</c> 混合，如果纹理是预乘的，半透明像素会被再乘一次 alpha，
+        /// 结果就是**泛光/外阴影这类低 alpha 效果几乎完全消失**（面板不透明所以看着还行）。
+        /// 这里用 Skia 自带的 premul→unpremul 转换（原生实现，比托管逐像素快）。
+        /// </para>
+        /// </summary>
+        public void CopyPixelsStraight(byte[] destination)
+        {
+            if (destination == null || destination.Length < ByteSize) return;
+            _canvas.Flush();
+
+            var info = new SKImageInfo(Width, Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+            var handle = System.Runtime.InteropServices.GCHandle.Alloc(
+                destination, System.Runtime.InteropServices.GCHandleType.Pinned);
+            try
+            {
+                using (var pixmap = _bitmap.PeekPixels())
+                    pixmap.ReadPixels(info, handle.AddrOfPinnedObject(), Width * 4);
+            }
+            finally
+            {
+                handle.Free();
+            }
+        }
+
         public SKBitmap Bitmap => _bitmap;
 
         /// <summary>是否有 backdrop 注入（游戏像素）。</summary>

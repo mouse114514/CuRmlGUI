@@ -24,6 +24,14 @@ namespace CuRmlGUI.UiSkin
         private int _w, _h;
         private string _lastText = "";
         private string _quitIcon;
+        private int _lastQuitPressed = -1;
+        private bool _tipsLogged;
+        private bool _layoutLogged;
+        private readonly string[] _tipCache = new string[6];
+
+        private static readonly string[] Ids = { "return", "suicide", "settings" };
+        private static readonly string[] TipNameIds = { "nReturn", "nSuicide", "nSettings" };
+        private static readonly string[] TipDescIds = { "dReturn", "dSuicide", "dSettings" };
 
         private void Update()
         {
@@ -37,8 +45,16 @@ namespace CuRmlGUI.UiSkin
             if (w != _w || h != _h) { _w = w; _h = h; _view.SetSize(w, h, UiScale()); }
 
             HideNative(ph);
-            UpdateText(ph);
+
+            // 设置页是独立 UGUI，而 RmlUi（IMGUI）画在所有 UGUI 之上：
+            // 设置页打开时必须停止绘制暂停页，否则会挡在设置页前面。
+            if (IsSettingsOpen()) return;
+
             EnsureQuitIcon();
+            SyncQuitTint(ph);
+            SyncTooltips(ph);
+            UpdateText(ph);
+            LogLayoutOnce();
             try { _view.Update(); ForwardMouse(); } catch (Exception e) { Log?.LogError("[CuRmlGUI] PauseMenuSkin: " + e); }
         }
 
@@ -46,8 +62,15 @@ namespace CuRmlGUI.UiSkin
         {
             if (_view == null) return;
             var ph = global::PauseHandler.main;
-            if (ph == null || !ph.isPaused) return;
+            if (ph == null || !ph.isPaused || IsSettingsOpen()) return;
             _view.PresentOnGui();
+        }
+
+        /// <summary>设置页是否打开（打开时暂停页要让位）。</summary>
+        private static bool IsSettingsOpen()
+        {
+            try { return global::SettingsMenu.instance != null; }
+            catch { return false; }
         }
 
         private void Init()
@@ -62,6 +85,8 @@ namespace CuRmlGUI.UiSkin
             // 且像素风图标必须是 3× 临近放大的硬边像素，直接给 RGBA 最稳。
             bool okReturn = RegisterIcon("return");
             bool okSettings = RegisterIcon("settings");
+            var ph = global::PauseHandler.main;
+            _lastQuitPressed = ph != null ? ph.timesQuitPressed : 0;
             _quitIcon = null;
             EnsureQuitIcon();
             Log?.LogInfo("[CuRmlGUI] icons registered (return=" + okReturn + ", settings=" + okSettings
@@ -97,13 +122,100 @@ namespace CuRmlGUI.UiSkin
             }
 
             _quitIcon = want;
+            BuildDocument();
+        }
+
+        /// <summary>原版点「放弃」时给的红色递进（PauseHandler.TryQuit 里的 Image.color）。</summary>
+        private static string QuitTint(int timesPressed)
+        {
+            if (timesPressed <= 0) return "transparent";
+            if (timesPressed == 1) return "rgba(255,204,204,0.35)";
+            if (timesPressed == 2) return "rgba(255,128,128,0.45)";
+            if (timesPressed == 3) return "rgba(255,0,0,0.55)";
+            return "rgba(77,0,0,0.65)";
+        }
+
+        private void BuildDocument()
+        {
             string rml, css;
-            PauseMenuDocument.Build("icon:return", "icon:" + want, "icon:settings", _family, out rml, out css);
+            PauseMenuDocument.Build("icon:return", "icon:" + _quitIcon, "icon:settings",
+                _family, QuitTint(_lastQuitPressed), out rml, out css);
             _view.LoadDocument(rml, css);
 
             // 库自带的 GPU 液态玻璃（磨砂 + 圆角网格）。CornerRadius=300：600×600→300(圆)，120×120→60(圆，clamp)。
             var glass = _view.EnableGpuGlass(new[] { "panel", "return", "suicide", "settings" });
             glass.CornerRadius = 300;
+
+            // 重建后文本要重新灌一遍（tooltip 文案 + 暂停语录）。
+            _lastText = "";
+            for (int i = 0; i < _tipCache.Length; i++) _tipCache[i] = null;
+            _layoutLogged = false;
+        }
+
+        /// <summary>
+        /// 原版 tooltip 文案来自 button 上的 UITooltip（tipName/tipDesc，游戏自己会改这俩字段），
+        /// 所以「放弃」的 4 段文案不用写死，直接读原版数据。
+        /// </summary>
+        private void SyncTooltips(global::PauseHandler ph)
+        {
+            if (ph.buttons == null) return;
+            for (int i = 0; i < 3 && i < ph.buttons.Count; i++)
+            {
+                var rt = ph.buttons[i];
+                global::UITooltip tip = null;
+                if (rt != null)
+                {
+                    tip = rt.GetComponent<global::UITooltip>();
+                    if (tip == null) tip = rt.GetComponentInChildren<global::UITooltip>(true);
+                }
+
+                SetTipText(i, tip != null ? tip.tipName : null, tip != null ? tip.tipDesc : null);
+            }
+
+            if (!_tipsLogged)
+            {
+                _tipsLogged = true;
+                Log?.LogInfo("[CuRmlGUI] tooltips: [0]=" + _tipCache[0] + " [1]=" + _tipCache[2] + " [2]=" + _tipCache[4]);
+            }
+        }
+
+        private void SetTipText(int index, string name, string desc)
+        {
+            int slot = index * 2;
+            name = name ?? "";
+            desc = desc ?? "";
+            if (_tipCache[slot] != name)
+            {
+                _tipCache[slot] = name;
+                _view.SetElementText(TipNameIds[index], name);
+            }
+            if (_tipCache[slot + 1] != desc)
+            {
+                _tipCache[slot + 1] = desc;
+                _view.SetElementText(TipDescIds[index], desc);
+            }
+        }
+
+        /// <summary>点击「放弃」后颜色要跟着 timesQuitPressed 变，靠重建文档换 CSS。</summary>
+        private void SyncQuitTint(global::PauseHandler ph)
+        {
+            if (ph.timesQuitPressed == _lastQuitPressed) return;
+            _lastQuitPressed = ph.timesQuitPressed;
+            BuildDocument();
+        }
+
+        /// <summary>把三个按钮的实际屏幕矩形写进日志，便于核对位置/图标是否对得上。</summary>
+        private void LogLayoutOnce()
+        {
+            if (_layoutLogged) return;
+            _layoutLogged = true;
+            var sb = new System.Text.StringBuilder("[CuRmlGUI] layout:");
+            for (int i = 0; i < Ids.Length; i++)
+            {
+                if (_view.GetElementRect(Ids[i], out var rect))
+                    sb.Append(" " + Ids[i] + "=(" + rect.x + "," + rect.y + "," + rect.width + "x" + rect.height + ")");
+            }
+            Log?.LogInfo(sb.ToString());
         }
 
         /// <summary>只隐藏原生暂停菜单的绘制（针对 pauseContainer，不扫描）。</summary>

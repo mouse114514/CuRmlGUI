@@ -25,6 +25,7 @@ namespace CuRmlGUI
         private IntPtr _ctx;
         private readonly SkiaCompositor _compositor;
         private Texture2D _texture;
+        private byte[] _uploadBuffer;
         private bool _disposed;
 
         // GPU 液态玻璃层（推荐的默认玻璃档位）。null = 未启用。
@@ -589,7 +590,12 @@ select selectbox option:hover {
                 };
             }
 
-            _texture.LoadRawTextureData(_compositor.Pixels, _compositor.ByteSize);
+            if (_uploadBuffer == null || _uploadBuffer.Length != _compositor.ByteSize)
+                _uploadBuffer = new byte[_compositor.ByteSize];
+
+            // 预乘 → 直通：否则 IMGUI 的 SrcAlpha 混合会把半透明效果（泛光/外阴影）平方掉。
+            _compositor.CopyPixelsStraight(_uploadBuffer);
+            _texture.LoadRawTextureData(_uploadBuffer);
             _texture.Apply(false, false);
             _compositor.ClearDirty();
         }

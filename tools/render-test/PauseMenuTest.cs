@@ -36,12 +36,12 @@ namespace CuRmlGUI.RenderTest
             // 与游戏一致的路径：把内嵌图标按源名注册，文档里只写 icon:xxx（不读文件、不解码）。
             RegisterIcons();
             string rml, css;
-            PauseMenuDocument.Build("icon:return", "icon:suicide", "icon:settings", family ?? "", out rml, out css);
+            PauseMenuDocument.Build("icon:return", "icon:suicide", "icon:settings", family ?? "", "transparent", out rml, out css);
 
             // 黄金图。
-            Render(rml, css, fontPath, "pause-golden.png");
+            Render(rml, css, fontPath, "pause-golden.png", flipY: flip);
 
-            using (var composed = Render(rml, css, fontPath, null))
+            using (var composed = Render(rml, css, fontPath, null, flipY: flip))
             {
                 failures += CheckIcon(composed, "return 图标(左)", BtnReturnX, BtnReturnY);
                 failures += CheckIcon(composed, "suicide 图标(下)", BtnSuicideX, BtnSuicideY);
@@ -57,7 +57,7 @@ namespace CuRmlGUI.RenderTest
 
             // 回归：故意的「不给几何释放回调」，句柄复用也不能画出旧顶点（白方块）。
             // 依赖 SkiaCompositor 缓存项的顶点指纹校验。
-            using (var noRelease = Render(rml, css, fontPath, "pause-nogeorelease.png", skipGeoRelease: true))
+            using (var noRelease = Render(rml, css, fontPath, "pause-nogeorelease.png", skipGeoRelease: true, flipY: flip))
             {
                 failures += CheckIcon(noRelease, "[无释放回调] return 图标", BtnReturnX, BtnReturnY);
                 failures += CheckIcon(noRelease, "[无释放回调] suicide 图标", BtnSuicideX, BtnSuicideY);
@@ -85,16 +85,22 @@ namespace CuRmlGUI.RenderTest
         }
 
         /// <summary>渲染 + 叠深色底 + 存 PNG（pngName 为空则不存）。</summary>
-        private static SKBitmap Render(string rml, string css, string fontPath, string pngName, bool skipGeoRelease = false)
+        private static SKBitmap Render(string rml, string css, string fontPath, string pngName, bool skipGeoRelease = false, bool flipY = false)
         {
             SKBitmap composed;
-            using (var ui = ControlsTest.RenderCss(rml, css, fontPath, W, H, skipGeoRelease))
+            using (var ui = ControlsTest.RenderCss(rml, css, fontPath, W, H, skipGeoRelease, flipY))
             {
                 composed = new SKBitmap(W, H, SKColorType.Rgba8888, SKAlphaType.Premul);
                 using (var c = new SKCanvas(composed))
                 {
                     // 游戏里玻璃背后是近黑的场景，这里用深色底近似。
                     c.Clear(new SKColor(12, 12, 16));
+                    if (flipY)
+                    {
+                        // flipY 合成器的像素是 bottom-up：翻回来再叠加，保证后面的检查坐标仍是 top-down。
+                        c.Scale(1, -1);
+                        c.Translate(0, -H);
+                    }
                     c.DrawBitmap(ui, 0, 0);
                 }
             }
