@@ -144,6 +144,20 @@ namespace CuRmlGUI.Render
 
         public void ClearElementTransforms() => _animScales.Clear();
 
+        /// <summary>诊断用：把当前每个磨砂网格的屏幕矩形拼成一行日志。</summary>
+        public string DescribeRects()
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var p in _panels)
+            {
+                if (!p.Built) continue;
+                if (sb.Length > 0) sb.Append(" | ");
+                sb.Append(p.Id + "=(" + p.Rect.x.ToString("0.0") + "," + p.Rect.y.ToString("0.0")
+                          + "," + p.Rect.width.ToString("0.0") + "x" + p.Rect.height.ToString("0.0") + ")");
+            }
+            return sb.ToString();
+        }
+
         private readonly Dictionary<string, float> _animScales = new Dictionary<string, float>();
         private readonly Dictionary<string, Vector2> _animTranslates = new Dictionary<string, Vector2>();
 

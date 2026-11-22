@@ -78,7 +78,7 @@ namespace CuRmlGUI.UiSkin
 
             if (!settings)
             {
-                if (!_loggedOnce) { _loggedOnce = true; LogSlots(); }
+                if (!_loggedOnce) { _loggedOnce = true; LogSlots(); LogGeometry(ph); }
                 SyncQuitTint(ph);
                 SyncTooltips();
                 UpdateText(ph);
@@ -346,8 +346,27 @@ namespace CuRmlGUI.UiSkin
             }
         }
 
-        private void LogSlots()
+        /// <summary>一次性把「元素盒(dp) / dpi / 磨砂网格(px)」写日志，用来定位错位到底出在哪一层。</summary>
+        private void LogGeometry(global::PauseHandler ph)
         {
+            var sb = new System.Text.StringBuilder("[CuRmlGUI] geometry:");
+            sb.Append(" screen=" + Screen.width + "x" + Screen.height);
+            sb.Append(" dpi=" + _view.DpiScale.ToString("0.###"));
+
+            string[] ids = { "panel", "left", "middle", "right" };
+            for (int i = 0; i < ids.Length; i++)
+            {
+                if (!_view.GetElementRect(ids[i], out var r)) continue;
+                sb.Append(" " + ids[i] + "dp=(" + r.x.ToString("0.0") + "," + r.y.ToString("0.0")
+                          + "," + r.width.ToString("0.0") + "x" + r.height.ToString("0.0") + ")");
+            }
+            Log?.LogInfo(sb.ToString());
+
+            var glass = _view.GpuGlass;
+            if (glass != null) Log?.LogInfo("[CuRmlGUI] glass px: " + glass.DescribeRects());
+        }
+
+        private void LogSlots()        {
             var sb = new System.Text.StringBuilder("[CuRmlGUI] slots:");
             for (int i = 0; i < 3; i++)
             {
