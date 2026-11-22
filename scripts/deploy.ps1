@@ -72,6 +72,14 @@ if (Test-Path $fontsSrc) {
     Copy-Item (Join-Path $fontsSrc "*") $fontsDst -Force
 }
 
+# 玻璃图标（从游戏 sprite 抠出的透明图标）
+$iconsSrc = Join-Path $root "assets\icons"
+if (Test-Path $iconsSrc) {
+    $iconsDst = Join-Path $pluginDir "assets\icons"
+    New-Item -ItemType Directory -Force -Path $iconsDst | Out-Null
+    Copy-Item (Join-Path $iconsSrc "*") $iconsDst -Force
+}
+
 Write-Host "== Deployed files =="
 Get-ChildItem $pluginDir | Select-Object Name, Length | Format-Table -AutoSize
 Write-Host "OK"
