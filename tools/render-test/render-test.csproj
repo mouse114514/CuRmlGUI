@@ -34,6 +34,8 @@
     <Compile Include="EffectsTest.cs" />
     <Compile Include="CssCompatTest.cs" />
     <Compile Include="ControlsTest.cs" />
+    <Compile Include="GlowTest.cs" />
+    <Compile Include="DecoTest.cs" />
     <Compile Include="ThemeTest.cs" />
     <Compile Include="ReflectDump.cs" />
     <Compile Include="..\..\src\Native\NativeMethods.cs" Link="NativeMethods.cs" />

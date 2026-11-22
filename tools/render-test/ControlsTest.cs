@@ -40,6 +40,7 @@ namespace CuRmlGUI.RenderTest
         private static NativeMethods.CompileShaderFn s_compileShader;
         private static NativeMethods.RenderShaderFn s_renderShader;
         private static NativeMethods.ReleaseShaderFn s_releaseShader;
+        private static NativeMethods.LoadTextureFn s_loadTexture;
 
         public static int Run(bool flip, string fontPath, string family)
         {
@@ -136,6 +137,8 @@ namespace CuRmlGUI.RenderTest
                 s_renderShader = (u, sh, v, vc, idx, ic, tex, tx, ty) =>
                     comp.RenderShader((int)sh, v, vc, idx, ic, (ulong)tex, tx, ty);
                 s_releaseShader = (u, sh) => comp.ReleaseShader((int)sh);
+                s_loadTexture = (IntPtr u, IntPtr source, out int lw, out int lh) =>
+                    (UIntPtr)comp.LoadTextureFromFile(Utf8.FromPtr(source), out lw, out lh);
 
                 ctx = NativeMethods.wg_context_create(w, h, 1f);
                 if (ctx == IntPtr.Zero) throw new InvalidOperationException("wg_context_create failed");
@@ -147,6 +150,7 @@ namespace CuRmlGUI.RenderTest
                 NativeMethods.wg_set_transform_callback(ctx, IntPtr.Zero, s_transform);
                 NativeMethods.wg_set_event_callback(ctx, IntPtr.Zero, s_event);
                 NativeMethods.wg_set_shader_callbacks(ctx, IntPtr.Zero, s_compileShader, s_renderShader, s_releaseShader);
+                NativeMethods.wg_set_load_texture_callback(ctx, IntPtr.Zero, s_loadTexture);
 
                 if (!string.IsNullOrEmpty(fontPath) && File.Exists(fontPath))
                     NativeMethods.wg_load_font(ctx, Utf8.ToNullTerminated(fontPath));
