@@ -56,11 +56,9 @@ namespace CuRmlGUI.UiSkin
             LoadFonts();
             _view.ElementEvent += OnElement;
             string iconDir = Path.Combine(Path.GetDirectoryName(typeof(PauseMenuSkin).Assembly.Location), "assets", "icons").Replace("\\", "/");
-            string css = Css.Replace("__FAMILY__", _family)
-                .Replace("__ICON_RETURN__", iconDir + "/icon_return.png")
-                .Replace("__ICON_EXIT__", iconDir + "/icon_exit.png")
-                .Replace("__ICON_SETTINGS__", iconDir + "/icon_settings.png");
-            _view.LoadDocument(Rml, LiquidGlassTheme.Css + css);
+            string rml, css;
+            PauseMenuDocument.Build(iconDir, _family, out rml, out css);
+            _view.LoadDocument(rml, css);
 
             // 库自带的 GPU 液态玻璃（磨砂 + 圆角网格）。CornerRadius=300：600×600→300(圆)，120×120→60(圆，clamp)。
             var glass = _view.EnableGpuGlass(new[] { "panel", "return", "suicide", "settings" });
@@ -133,36 +131,5 @@ namespace CuRmlGUI.UiSkin
             if (File.Exists(latin) && _view.LoadFont(latin)) _family = "Liberation Sans";
             if (File.Exists(cjk)) _view.LoadFont(cjk);
         }
-
-        // 布局全部来自 Prefab（Canvas UI 单位，50% + margin 以中心为锚点）。
-        private const string Rml = @"
-<rml>
-<head></head>
-<body>
-  <div id=""pr"">
-    <div id=""panel"" class=""card""></div>
-    <div id=""ptext"">PAUSED</div>
-    <button id=""return"" class=""lg-button pb""></button>
-    <button id=""suicide"" class=""lg-button pb""></button>
-    <button id=""settings"" class=""lg-button pb""></button>
-  </div>
-</body>
-</rml>";
-
-        private const string Css = @"
-body { width: 100%; height: 100%; font-family: __FAMILY__; color: #ffffff; background-color: rgba(0,0,0,0.35); }
-#pr { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-#panel { position: absolute; left: 50%; top: 50%; width: 600px; height: 600px; margin-left: -300px; margin-top: -300px; border-radius: 300px;
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.40), inset 0 1px 1px rgba(255,255,255,0.55),
-              0 0 50px 14px rgba(150,190,255,0.55), 0 0 110px 22px rgba(120,160,255,0.30), 0 10px 36px rgba(0,0,0,0.60); }
-#ptext { position: absolute; left: 50%; top: 50%; width: 555.72px; height: 197.04px; margin-left: -277.86px; margin-top: -98.52px;
-  min-height: 60px; text-align: center; font-size: 22px; color: #ffffff; }
-.pb { position: absolute; width: 120px; height: 120px; border-radius: 60px;
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.50), inset 0 1px 1px rgba(255,255,255,0.55),
-              0 0 20px 6px rgba(150,190,255,0.65), 0 0 50px 12px rgba(120,160,255,0.35), 0 6px 22px rgba(0,0,0,0.60); }
-#return  { left: 50%; top: 50%; margin-left: -300px;  margin-top: 289px; decorator: image(""__ICON_RETURN__"" contain); }
-#suicide { left: 50%; top: 50%; margin-left: -60px;   margin-top: 361px; decorator: image(""__ICON_EXIT__"" contain); }
-#settings{ left: 50%; top: 50%; margin-left: 180px;   margin-top: 289px; decorator: image(""__ICON_SETTINGS__"" contain); }
-";
     }
 }

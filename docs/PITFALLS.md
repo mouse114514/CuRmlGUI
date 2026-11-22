@@ -28,11 +28,18 @@
 - `<img src="...png"/>` 在游戏里显示为**白色方块**（透明度丢失 / 加载占位），不是白色图标。
 - 变通：改用 `decorator: image(...)`（走 `load_texture` 回调，alpha 正常）。
 
-### 1.5 多个元素的 `image` decorator —— 游戏里疑似只有第一个生效
-- 三个按钮各设 `decorator: image(...)`（不同图片）；离屏用**与游戏完全一致**的结构（`<button class="lg-button pb">` + 游戏真实路径 + 引号）验证，**三个都正常渲染**（`DecoTest` PASS）。
-- 但游戏里只显示第一个（return）。
-- 结论：离屏复现不出 → 疑与 **GPU glass（EnableGpuGlass）运行时**有关（待隔离确认）。
-- 排查：关闭 `EnableGpuGlass` 后对比。
+### 1.5 「图标变白方块 / 阴影变楔形 / 只有第一个图标显示」——几何句柄复用导致顶点缓存串味（**最坑**）
+- 症状：三个按钮只显示第一个图标；或图标位置出现一个**纯白方块**；或按钮外阴影变成大块方形/楔形光斑。换一下 DOM/CSS 就变样，看起来像「RmlUi 只支持第一个 decorator / GPU glass 干扰」。
+- 真因：原生侧 `CompiledGeometryHandle` 就是**堆指针**（`reinterpret_cast<GeometryData*>`）。句柄释放后分配器会把它复用给新几何。渲染层若只按「几何句柄 + 纹理」缓存 `SKVertices`，就会把**旧几何的顶点/UV** 画到新元素上：
+  - 旧顶点是白色方块的 → 新 element 显示白方块；
+  - 旧顶点是阴影 quad → 阴影变成一块错位的光斑。
+- 变通（已实现）：缓存项额外存**顶点指纹**（顶点数、索引数、v0 的 x/y/u/v、纹理尺寸），命中时校验，不一致立刻重建；同时原生 `ReleaseGeometry` 必须回调到 `SkiaCompositor.ReleaseGeometry()` 清缓存。
+- 验证：`tools/render-test/PauseMenuTest.cs` 有一条**故意不注册释放回调**的回归用例，三个图标仍须正确渲染（靠指纹校验）。
+- 教训：**离屏全绿不代表游戏正确**，反之**离屏出现的怪像也可能是测试宿主缺回调**。先对齐宿主回调，再判断是库还是文档的问题。
+
+### 1.5b 离屏宿主必须注册 `wg_set_geometry_callbacks`
+- 只注册 `draw/create/destroy/scissor` 而漏了 `release_geometry`，会让上面的缓存串味必然发生——离屏测试会稳定出现「白方块/楔形阴影」，而游戏里反而是好的。
+- 正确姿势：`wg_set_geometry_callbacks(ctx, 0, (u, g) => comp.ReleaseGeometry((ulong)g))`。
 
 ### 1.6 TextMeshPro 字体 ≠ RmlUi 字体
 - 游戏 UI 是 TextMeshPro（SDF 字体）；RmlUi 用普通 TTF/OTF（如 Liberation Sans）。
@@ -63,10 +70,10 @@
 - RmlUi 用 UI 单位：`new WebGuiView(w, h, dpiScale: uiScale)`，使 RmlUi 的 px 等于 Canvas UI 单位。
 - 否则整体位置/大小会偏（屏幕适配参数，不是布局）。
 
-### 2.3 GPU glass 与图标/阴影的干扰（待确认）
-- 游戏里只有 return 图标显示，离屏三个都显示。
-- 怀疑：`EnableGpuGlass` 的 `Graphics.DrawMeshNow` 圆角网格绘制影响了后续 UI 纹理。
-- 排查：关掉 `EnableGpuGlass` 隔离。
+### 2.3 GPU glass 与 RmlUi 层的关系
+- `EnableGpuGlass(ids)` 是 Unity 侧用 `Graphics.DrawMeshNow` 画圆角磨砂网格，和 RmlUi 的 IMGUI 输出是两层，**不会**影响 RmlUi 的纹理/图标（曾误判成「只有第一个图标」，真因见 1.5 的几何句柄复用）。
+- `CornerRadius` 是**单个值**，对所有 id 生效并 clamp 到 `min(w,h)/2`：所以同一个值（如 300）在 600×600 上是大圆、在 120×120 上是小圆，正好可用。
+- GPU glass 只负责磨砂；圆角/描边/阴影仍必须由 CSS 的 `border-radius` / `box-shadow` 提供，两者要对齐。
 
 ### 2.4 cull 原生 UI 仍会拦截点击
 - `CanvasRenderer.cull = true` 只隐藏**绘制**，`GraphicRaycaster` 仍会拦截点击（与 RmlUi 的点击冲突/双触发）。
@@ -88,17 +95,22 @@
 ### 2.8 游戏贴图的透明区域是「白色 + alpha 0」
 - 导出的 Sprite 透明像素常为 RGB=(240,240,240)、alpha=0（不是纯黑）。
 - 抠图要按 **alpha** 判断；只保留目标色（如白色图标），透明像素保持 alpha=0。
-- 还要注意「外圈白描边」：图标贴图含外圈白边，需按**半径**过滤（只留中心图标，丢弃圆环描边）。
+- 暂停按钮其实是**两张贴图**：`pauseMenuCircle.png`（黑圆底）+ `pauseMenuReturn/Exit/Settings.png`（**外圈白描边 + 中心图标**在同一张 40×40 里）。
+  只贴中心图标时必须按**半径**过滤（本机：描边在半径 18–20，图标在半径 <15），否则白描边和黑圆底会一起带出来。
+- 抠好的图标统一放到 **120×120 透明画布**上（中心图标按原尺寸 2.5 倍、居中），这样 `image(... contain)` 在任何按钮尺寸下都能居中且比例稳定。
 
 ---
 
 ## 三、离屏测试(render-test)与真实游戏的差异
 
 - **无 `load_texture` 回调** → `<img>` 和 `image` decorator 都不会加载纹理（需手动加 `wg_set_load_texture_callback`）。
+- **无 `wg_set_geometry_callbacks`** → 几何句柄复用会把旧顶点画到新元素上（白方块/楔形），见 1.5b。**必须注册**。
 - **无 GPU glass**（`EnableGpuGlass` 是 Unity 侧）。
-- **无 uiScale**（`dpiScale` 默认 1）。
+- **无 uiScale**（`dpiScale` 默认 1；游戏里是 `PlayerCamera.uiScale`）。
 - **无 UGUI 层**（不存在层序干扰）。
-- 结果：很多问题只在游戏里出现，离屏反而全绿 —— 必须在游戏里验证。
+- **无游戏后处理**（暗角/泛光会放大亮度差，游戏里看起来比离屏「更亮更晕」）。
+- 结果：离屏能验证「文档/样式/缓存」是否正确，但**最终观感必须在游戏里看**。
+- 推荐做法：把游戏里用的那份文档抽成纯 C#（`PauseMenuDocument.Build()`），离屏**直接加载同一份**（`PauseMenuTest`），而不是复制一份 CSS——否则两边会漂移。
 
 ---
 

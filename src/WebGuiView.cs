@@ -824,7 +824,13 @@ select selectbox option:hover {
             {
                 string path = Utf8.FromPtr(source);
                 ulong handle = _compositor.LoadTextureFromFile(path, out int w, out int h);
-                if (handle == 0) return UIntPtr.Zero;
+                if (handle == 0)
+                {
+                    Debug.LogError("[CuRmlGUI] LoadTexture failed (0): " + path);
+                    return UIntPtr.Zero;
+                }
+                if (path != null && path.IndexOf("icons/", StringComparison.OrdinalIgnoreCase) >= 0)
+                    Debug.Log("[CuRmlGUI] texture " + path + " -> " + w + "x" + h + " handle=" + handle);
                 width = w;
                 height = h;
                 return (UIntPtr)handle;

@@ -231,6 +231,12 @@ namespace CuRmlGUI.RenderTest
             // 多个 image decorator 是否都渲染。
             s_failures += DecoTest.Run(flip, font, family);
 
+            // 暂停菜单黄金图（游戏里同一份文档）。
+            s_failures += PauseMenuTest.Run(flip, font, family);
+
+            // 泛光方块/楔形隔离测试。
+            s_failures += ShadowTest.Run(flip, font, family);
+
             // Liquid Glass 主题预设（Apple 风格）：CSS 完整性 + 示例渲染。
             s_failures += ThemeTest.Run(flip, font, family);
 

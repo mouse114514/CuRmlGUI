@@ -47,6 +47,18 @@ namespace CuRmlGUI.Render
         private readonly Dictionary<ulong, SKShader> _textureShaders = new Dictionary<ulong, SKShader>();
 
         // ---- 已编译几何 → SKVertices 缓存（顶点/索引在 ReleaseGeometry 前不可变）----
+        // 句柄在原生侧就是堆指针，释放后会被新几何复用：若释放回调丢失/滞后，
+        // 只按句柄缓存就会把旧顶点画到新元素上（典型症状：图标变白方块、阴影变楔形）。
+        // 因此缓存项额外记录**顶点指纹**，命中时校验，不一致立刻重建。
+        private sealed class GeoEntry
+        {
+            public SKVertices Vertices;
+            public int VertexCount;
+            public int IndexCount;
+            public float X0, Y0, U0, V0;
+            public float TexW, TexH;
+        }
+
         private readonly struct GeoKey : IEquatable<GeoKey>
         {
             public readonly ulong Geometry;
@@ -56,7 +68,7 @@ namespace CuRmlGUI.Render
             public override bool Equals(object obj) => obj is GeoKey k && Equals(k);
             public override int GetHashCode() { unchecked { return (int)(Geometry ^ (Texture * 397)); } }
         }
-        private readonly Dictionary<GeoKey, SKVertices> _geoCache = new Dictionary<GeoKey, SKVertices>();
+        private readonly Dictionary<GeoKey, GeoEntry> _geoCache = new Dictionary<GeoKey, GeoEntry>();
 
         /// <summary>几何释放回调：丢弃该句柄的顶点缓存。</summary>
         public void ReleaseGeometry(ulong geometry) => RemoveGeometryEntries(k => k.Geometry == geometry);
@@ -75,7 +87,7 @@ namespace CuRmlGUI.Render
             if (remove == null) return;
             foreach (var key in remove)
             {
-                _geoCache[key]?.Dispose();
+                _geoCache[key]?.Vertices?.Dispose();
                 _geoCache.Remove(key);
             }
         }
@@ -673,10 +685,31 @@ namespace CuRmlGUI.Render
                 if (cacheable)
                 {
                     var key = new GeoKey(geometry, texture);
-                    if (!_geoCache.TryGetValue(key, out sv))
+                    if (_geoCache.TryGetValue(key, out var hit) && CacheEntryMatches(hit, vertices, vertexCount, indexCount, texW, texH))
                     {
+                        sv = hit.Vertices;
+                    }
+                    else
+                    {
+                        // 未命中或指纹不一致（旧句柄被复用）→ 重建并替换。
                         sv = BuildVertices(vertices, vertexCount, indices, indexCount, hasTex, texW, texH);
-                        _geoCache[key] = sv;
+                        if (hit != null)
+                        {
+                            hit.Vertices?.Dispose();
+                            _geoCache.Remove(key);
+                        }
+                        _geoCache[key] = new GeoEntry
+                        {
+                            Vertices = sv,
+                            VertexCount = vertexCount,
+                            IndexCount = indexCount,
+                            X0 = ((WgVertex*)vertices)->X,
+                            Y0 = ((WgVertex*)vertices)->Y,
+                            U0 = ((WgVertex*)vertices)->U,
+                            V0 = ((WgVertex*)vertices)->V,
+                            TexW = texW,
+                            TexH = texH,
+                        };
                     }
                 }
                 else
@@ -718,6 +751,20 @@ namespace CuRmlGUI.Render
                 _stDraw += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
                 _cDraw++;
             }
+        }
+
+        /// <summary>
+        /// 校验缓存项与当前顶点数据一致。句柄是原生堆指针，可能被释放后复用；
+        /// 释放回调一旦缺失/滞后，只靠句柄就会画出旧几何（白方块/阴影楔形）。
+        /// </summary>
+        private static unsafe bool CacheEntryMatches(
+            GeoEntry e, IntPtr vertices, int vertexCount, int indexCount, float texW, float texH)
+        {
+            if (e == null || e.Vertices == null) return false;
+            if (e.VertexCount != vertexCount || e.IndexCount != indexCount) return false;
+            if (e.TexW != texW || e.TexH != texH) return false;
+            var v = (WgVertex*)vertices;
+            return e.X0 == v->X && e.Y0 == v->Y && e.U0 == v->U && e.V0 == v->V;
         }
 
         private unsafe SKVertices BuildVertices(
@@ -1715,7 +1762,7 @@ namespace CuRmlGUI.Render
             foreach (var kv in _textureShaders) kv.Value?.Dispose();
             _textureShaders.Clear();
 
-            foreach (var kv in _geoCache) kv.Value?.Dispose();
+            foreach (var kv in _geoCache) kv.Value?.Vertices?.Dispose();
             _geoCache.Clear();
 
             foreach (var kv in _textures) kv.Value.Dispose();

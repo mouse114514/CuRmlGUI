@@ -41,6 +41,7 @@ namespace CuRmlGUI.RenderTest
         private static NativeMethods.RenderShaderFn s_renderShader;
         private static NativeMethods.ReleaseShaderFn s_releaseShader;
         private static NativeMethods.LoadTextureFn s_loadTexture;
+        private static NativeMethods.ReleaseGeometryFn s_releaseGeometry;
 
         public static int Run(bool flip, string fontPath, string family)
         {
@@ -92,7 +93,7 @@ namespace CuRmlGUI.RenderTest
             return ok ? 0 : 1;
         }
 
-        internal static SKBitmap RenderCss(string rml, string css, string fontPath, int w = 420, int h = 120)
+        internal static SKBitmap RenderCss(string rml, string css, string fontPath, int w = 420, int h = 120, bool skipGeoRelease = false)
         {
             var comp = new SkiaCompositor(w, h, flipY: false);
             IntPtr ctx = IntPtr.Zero;
@@ -139,6 +140,7 @@ namespace CuRmlGUI.RenderTest
                 s_releaseShader = (u, sh) => comp.ReleaseShader((int)sh);
                 s_loadTexture = (IntPtr u, IntPtr source, out int lw, out int lh) =>
                     (UIntPtr)comp.LoadTextureFromFile(Utf8.FromPtr(source), out lw, out lh);
+                s_releaseGeometry = (IntPtr u, UIntPtr g) => comp.ReleaseGeometry((ulong)g);
 
                 ctx = NativeMethods.wg_context_create(w, h, 1f);
                 if (ctx == IntPtr.Zero) throw new InvalidOperationException("wg_context_create failed");
@@ -151,6 +153,7 @@ namespace CuRmlGUI.RenderTest
                 NativeMethods.wg_set_event_callback(ctx, IntPtr.Zero, s_event);
                 NativeMethods.wg_set_shader_callbacks(ctx, IntPtr.Zero, s_compileShader, s_renderShader, s_releaseShader);
                 NativeMethods.wg_set_load_texture_callback(ctx, IntPtr.Zero, s_loadTexture);
+                NativeMethods.wg_set_geometry_callbacks(ctx, IntPtr.Zero, skipGeoRelease ? null : s_releaseGeometry);
 
                 if (!string.IsNullOrEmpty(fontPath) && File.Exists(fontPath))
                     NativeMethods.wg_load_font(ctx, Utf8.ToNullTerminated(fontPath));

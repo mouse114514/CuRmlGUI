@@ -36,6 +36,8 @@
     <Compile Include="ControlsTest.cs" />
     <Compile Include="GlowTest.cs" />
     <Compile Include="DecoTest.cs" />
+    <Compile Include="PauseMenuTest.cs" />
+    <Compile Include="ShadowTest.cs" />
     <Compile Include="ThemeTest.cs" />
     <Compile Include="ReflectDump.cs" />
     <Compile Include="..\..\src\Native\NativeMethods.cs" Link="NativeMethods.cs" />
@@ -45,6 +47,7 @@
     <Compile Include="..\..\src\Render\CustomFilter.cs" Link="CustomFilter.cs" />
     <Compile Include="..\..\src\Render\BackdropBlurMode.cs" Link="BackdropBlurMode.cs" />
     <Compile Include="..\..\src\LiquidGlassTheme.cs" Link="LiquidGlassTheme.cs" />
+    <Compile Include="..\..\src\UiSkin\PauseMenuDocument.cs" Link="PauseMenuDocument.cs" />
   </ItemGroup>
 
   <ItemGroup>
