@@ -48,6 +48,11 @@ namespace CuRmlGUI
                 var m = gameObject.AddComponent<UiSkin.PauseMenuSkin>();
                 m.Log = Logger;
             }
+
+            // 开发期诊断：F9 把全部 Canvas 的 UI 层级（sprite 名 / TMP 文本 / 按钮方法 / 屏幕矩形）
+            // 写进日志。UnityPy 读不了 level1 里的 MonoBehaviour，这条是唯一精确来源。
+            var probe = gameObject.AddComponent<UiSkin.UiProbe>();
+            probe.Log = Logger;
         }
 
         private static string Utf8Version()

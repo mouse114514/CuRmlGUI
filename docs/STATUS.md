@@ -113,12 +113,10 @@ Floor / DropCapsule / Shadows / SleepingBag / TutorialRadio，视差）、`Logo`
 Bandage/AED/Shrapnel/Cargo/Defib/Dislocation/Amputation/Syringe/HandCrank/Keypad/Lockpick/SelfHarm/
 ProsthesisRepair 等小游戏）、`TraderMenu`、`ContainerMenu`、`Suicide`、`Button`。
 
-### D. 待确认：医疗 / 肢体面板
+### D. 确认排除：医疗 / 肢体面板
 
 `WoundView`（414 节点：Limbs 下 Head/Thorax/Abdomen/Arm/Forearm/Hand/Thigh…，每段还有
-`Head (1)` / `Disf` / `Eye` / `Cargo` 之类的叠加层）。之前约定**不做**玻璃化；
-这次要求「扩大到所有 UI」，如果包含它，需要单独评估：它是 414 个节点的图形化肢体面板，
-不是简单的「面板 + 按钮」，改造前要先确认哪些层是装饰、哪些层承载状态。
+`Head (1)` / `Disf` / `Eye` / `Cargo` 之类的叠加层）—— **已确认不碰**。
 
 ### 建议顺序
 
@@ -149,6 +147,35 @@ py tools/ui-assets/montage.py <目录> <输出.png> 4 200   # 拼成对照表一
   玻璃化时直接换成 CSS 圆 + GPU 磨砂，不需要这两张贴图。
 - 小游戏表盘（`bandageCircleInner`、`aedbutton`、`liquiddraincircle`…）是**整块像素画**，
   要先把盘面、指针、刻度拆开再判断哪些能换成 CSS。
+
+### 5.1 UnityPy 读不到 level1 的 MonoBehaviour
+
+`level1`/`level0` 里的 `Image` / `TextMeshProUGUI` / `Button` 都读不出来
+（`Expected to read N bytes, but only read 32 bytes`，场景文件没有 type tree）。
+能读的只有 `RectTransform` / `Canvas` / `CanvasRenderer`，也就是**尺寸与锚点**。
+所以「每个节点用哪张 sprite、写的什么字、按钮绑的哪个方法」只能**运行时**读。
+
+因此插件里带了一个诊断：**按 F9** 把所有 Canvas 的层级写进日志（`[CuRmlGUI/UI]` 前缀），
+每行包含 path / active / 屏幕矩形 / anchoredPosition+sizeDelta / `img=sprite名#颜色#Type` /
+`tmp="文本"#字号#对齐#颜色` / `btn=方法名` / `slider` / `cg`（`src/UiSkin/UiProbe.cs`）。
+
+新增面板的流程固定为：
+1. `dump_ui.py` 拿布局（尺寸、锚点）；
+2. 游戏里按 F9 拿 sprite 名 / 文本 / 按钮方法；
+3. `dump_ui.py sprites <关键字>` 导出贴图，`montage.py` 看；
+4. `cut_icons.py` 抠图标 → `assets/icons/*.rgba`（内嵌）；
+5. 写 RML/CSS + 点击代理。
+
+### 5.2 图标抠图管线（`cut_icons.py`）
+
+```powershell
+py tools/ui-assets/cut_icons.py <in.png> assets/icons/<name> 0.40 120
+```
+
+亮度转 alpha（黑→透明、白/彩色保留）→ 半径过滤掉外圈白描边 → 裁包围盒 →
+最近邻整数倍放大到 120 → 透明像素 RGB 归零 → `<name>.rgba` + `-preview.png`。
+已用 `pauseMenuDeath.png` 复现了现有的 `suicide.rgba`（120×120 白骷髅、无白圈），管线验证通过。
+
 
 --- 
 

@@ -75,24 +75,31 @@ def comp_label(c):
         return tn
     if tn != "MonoBehaviour":
         return tn
+    script = ""
+    try:
+        ms = deref(getattr(c, "m_Script", None))
+        if ms is not None:
+            script = getattr(ms, "m_ClassName", "") or ""
+    except Exception:
+        pass
     try:
         t = c.read_typetree()
     except Exception:
-        return "MonoBehaviour"
+        t = {}
     keys = set(t.keys())
+    extra = ""
     if "m_Sprite" in keys:
         sp = deref(t.get("m_Sprite"))
-        name = getattr(sp, "m_Name", "?") if sp is not None else "-"
-        return "Image(%s)" % name
-    if "m_Text" in keys:
-        return "Text(%r)" % (str(t.get("m_Text") or "")[:32])
-    if "m_text" in keys:
-        return "TMP(%r)" % (str(t.get("m_text") or "")[:32])
-    if "m_Font" in keys or "m_FontData" in keys:
-        return "Text"
-    if "m_Color" in keys:
-        return "Graphic"
-    return "MonoBehaviour"
+        extra = "Image(%s)" % (getattr(sp, "m_Name", "?") if sp is not None else "-")
+    elif "m_Text" in keys:
+        extra = "Text(%r)" % (str(t.get("m_Text") or "")[:32])
+    elif "m_text" in keys:
+        extra = "TMP(%r)" % (str(t.get("m_text") or "")[:32])
+    elif "m_Color" in keys:
+        extra = "Graphic"
+    if script:
+        return (script + ("/" + extra if extra else ""))
+    return extra or "MonoBehaviour"
 
 
 def walk_tr(tr, depth, visit, maxdepth=99):
@@ -110,6 +117,15 @@ def walk_tr(tr, depth, visit, maxdepth=99):
             size = " %.0fx%.0f" % (sd.x, sd.y)
         except Exception:
             pass
+    try:
+        ap = tr.m_AnchoredPosition
+        am = tr.m_AnchorMin
+        ax = tr.m_AnchorMax
+        pv = tr.m_Pivot
+        size += "  pos=(%.1f,%.1f) anc=(%.2f,%.2f)-(%.2f,%.2f) piv=(%.2f,%.2f)" % (
+            ap.x, ap.y, am.x, am.y, ax.x, ax.y, pv.x, pv.y)
+    except Exception:
+        pass
     visit(depth, name, size, comps)
     for ch in getattr(tr, "m_Children", []) or []:
         walk_tr(deref(ch), depth + 1, visit, maxdepth)
