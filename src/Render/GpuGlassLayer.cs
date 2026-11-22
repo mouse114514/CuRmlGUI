@@ -318,8 +318,9 @@ namespace CuRmlGUI.Render
                 float sw = Screen.width, sh = Screen.height;
                 if (Mathf.Abs(s - 1f) > 0.0005f)
                 {
-                    // 以屏幕中心缩放：把屏幕坐标映射到对应区域（与 UI 纹理的 quad 完全一致）。
-                    float hw = sw * 0.5f * s, hh = sh * 0.5f * s;
+                    // 以屏幕中心缩放。注意：把投影矩形**缩小** 1/s 倍，内容才会放大 s 倍
+                    // （投影范围越小 → 同一像素占的屏幕越大）。之前写成乘 s，方向是反的。
+                    float hw = sw * 0.5f / s, hh = sh * 0.5f / s;
                     GL.LoadPixelMatrix(sw * 0.5f - hw, sw * 0.5f + hw, sh * 0.5f + hh, sh * 0.5f - hh);
                 }
                 else

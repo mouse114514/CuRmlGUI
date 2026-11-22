@@ -126,12 +126,13 @@ namespace CuRmlGUI.UiSkin
 
             bool settings = ph.isPaused && IsSettingsOpen();
 
-            // 入场/退场动画完全在呈现层完成（整体缩放 + 淡入淡出），**不触发任何文档重绘**。
-            // 方向「从大往小砸入」：起始 1.55 倍，二次缓出落到 1 倍；
-            // 退场是反向（放大着淡出），alpha 用 p 保证 p→0 时不会在 1.55 倍上硬消失。
+            // 入场/退场动画完全在呈现层完成（整体缩放 + 淡出），**不触发任何文档重绘**。
+            // 「砸入」：起始 1.55 倍，三次缓出 —— 前 1/3 时间就基本砸到 1 倍，干脆、不拖。
             float k = 1f - p;
-            float scale = 1f + 0.55f * k * k;
-            float alpha = Mathf.Clamp01(p * 2f);
+            float scale = 1f + 0.55f * k * k * k;
+
+            // 入场不做淡入（砸入就该是实心的）；只有退场（isPaused 已为 false）淡出，避免硬消失。
+            float alpha = ph.isPaused ? 1f : Mathf.Clamp01(p * 3f);
 
             // 设置页打开时：暂停页（玻璃 / 面板 / 黑幕）全部让位，
             // 黑幕交还原版 PauseHandler.background（见 HideNative），不再由我们盖在设置页之上。
