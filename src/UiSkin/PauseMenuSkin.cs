@@ -78,10 +78,13 @@ namespace CuRmlGUI.UiSkin
             int w = Mathf.Max(1, Screen.width), h = Mathf.Max(1, Screen.height);
             if (w != _w || h != _h) { _w = w; _h = h; _view.SetSize(w, h, UiScale()); }
 
-            if (ph.isPaused) HideNative(ph);
-
             bool settings = ph.isPaused && IsSettingsOpen();
+            if (ph.isPaused) HideNative(ph, settings);
             ShowUi(!settings);
+
+            // 设置页打开时磨砂一起让位（网格是按暂停页元素算的，留着会浮在设置页上面）。
+            var glass = _view.GpuGlass;
+            if (glass != null) glass.Visible = !settings;
 
             if (!settings)
             {
@@ -121,16 +124,21 @@ namespace CuRmlGUI.UiSkin
             float p = Mathf.Clamp01(ph.pauseProgress);
             if (p <= 0f) return;
 
-            // 入场/退场动画完全在呈现层完成（整体缩放 + 黑幕淡入），**不触发任何文档重绘**：
-            // 与原版 PauseHandler.Update 一致：黑幕 alpha = InOutCubic(p)，
-            // 面板/按钮整体 scale = OutCubic(p)。
-            float scale = global::Utils.OutCubic(p);
-            float dim = DimAlpha * global::Utils.InOutCubic(p);
+            bool settings = ph.isPaused && IsSettingsOpen();
 
-            _view.PresentOnGui(-1000, 1f, scale, () => DrawDim(dim));
+            // 入场/退场动画完全在呈现层完成（整体缩放 + 黑幕淡入），**不触发任何文档重绘**。
+            // 方向「从大往小砸入」：起始 1.55 倍，二次缓出落到 1 倍。
+            float k = 1f - p;
+            float scale = 1f + 0.55f * k * k;
+
+            // 设置页打开时：暂停页（玻璃 / 面板 / 黑幕）全部让位，
+            // 黑幕交还原版 PauseHandler.background（见 HideNative），不再由我们盖在设置页之上。
+            Action interlude = settings ? null : (Action)(() => DrawDim(DimAlpha * global::Utils.InOutCubic(p)));
+
+            _view.PresentOnGui(-1000, 1f, scale, interlude);
 
             // 鼠标镜面高光：走 GPU blit，不经过 RmlUi 文档（否则鼠标一动物理上就在全屏重绘）
-            if (p > 0.995f && !IsSettingsOpen())
+            if (!settings && p > 0.995f)
             {
                 EnsureSpecTexture();
                 if (_specTex != null) DrawSpecular(_specTex);
@@ -461,18 +469,40 @@ namespace CuRmlGUI.UiSkin
             Log?.LogInfo(sb.ToString());
         }
 
-        private static void HideNative(global::PauseHandler ph)
+        private static void HideNative(global::PauseHandler ph, bool settings)
         {
             var root = ph.pauseContainer;
             if (root == null) return;
 
+            var bg = ph.background != null ? ph.background.transform : null;
+            global::SettingsMenu sm = null;
+            try { sm = global::SettingsMenu.instance; } catch { }
+            var smRoot = sm != null ? sm.transform : null;
+
             var crs = root.GetComponentsInChildren<CanvasRenderer>(true);
-            for (int i = 0; i < crs.Length; i++) crs[i].cull = true;
+            for (int i = 0; i < crs.Length; i++)
+            {
+                // 设置页打开时，黑幕交还原版：PauseHandler.Update 会按 pauseProgress 自己控制
+                // background.color。它是 UGUI（在设置页之下），因此不会再压暗设置页。
+                if (settings && bg != null && IsUnder(crs[i].transform, bg)) { crs[i].cull = false; continue; }
+                crs[i].cull = true;
+            }
 
             var group = root.GetComponent<CanvasGroup>();
             if (group == null) group = root.gameObject.AddComponent<CanvasGroup>();
-            group.blocksRaycasts = false;
-            group.interactable = false;
+            // 设置页若挂在暂停容器下，整组的射线就不能挡（否则设置页点不动）。
+            bool settingsInside = settings && smRoot != null && IsUnder(smRoot, root.transform);
+            group.blocksRaycasts = settingsInside;
+            group.interactable = settingsInside;
+        }
+
+        /// <summary><paramref name="t"/> 是否就是 <paramref name="root"/> 或其后代。</summary>
+        private static bool IsUnder(Transform t, Transform root)
+        {
+            if (t == null || root == null) return false;
+            for (var cur = t; cur != null; cur = cur.parent)
+                if (cur == root) return true;
+            return false;
         }
 
         private void UpdateText(global::PauseHandler ph)
