@@ -69,8 +69,8 @@ namespace CuRmlGUI.UiSkin
                 if (_view.GpuGlass != null) _view.GpuGlass.MarkSourceDirty();
             }
 
-            // tooltip/悬停要跟手：暂停期间把重绘上限提到 60fps（静止时本来也不会重绘）。
-            _view.MaxRenderFps = 60f;
+            // tooltip/悬停要跟手，但不要每帧都重绘整屏：上限给 30，静止时不会有脏状态就不会重绘。
+            _view.MaxRenderFps = 30f;
 
             int w = Mathf.Max(1, Screen.width), h = Mathf.Max(1, Screen.height);
             if (w != _w || h != _h) { _w = w; _h = h; _view.SetSize(w, h, UiScale()); }
@@ -450,22 +450,39 @@ namespace CuRmlGUI.UiSkin
             if (File.Exists(cjk)) _view.LoadFont(cjk);
         }
 
-        /// <summary>跟随鼠标的镜面高光：把 spot 贴图挪到鼠标位置（平滑一点，别抖）。</summary>
+        /// <summary>
+        /// 跟随鼠标的镜面高光：只在鼠标真的移动时更新，并且只在位置变化超过 1px 时写属性
+        /// —— 否则每帧 SetProperty 会让整个文档变脏、每帧重绘整屏（这就是空闲时掉到 30fps 的原因）。
+        /// </summary>
         private void UpdateSpec()
         {
-            float dpi = _view.DpiScale;
             var mp = Input.mousePosition;
-            var target = new Vector2(mp.x / dpi, (Screen.height - mp.y) / dpi);
-            if (!_specInit) { _spec = target; _specInit = true; }
-            float k = 1f - Mathf.Exp(-Time.unscaledDeltaTime * 14f);
-            _spec = Vector2.Lerp(_spec, target, k);
+            _specTarget = new Vector2(mp.x, mp.y);
+            if (!_specInit)
+            {
+                _specInit = true;
+                _specPos = _specTarget;
+            }
+            if ((_specTarget - _specPos).sqrMagnitude < 1f) return;
 
+            float k = 1f - Mathf.Exp(-Time.unscaledDeltaTime * 14f);
+            _specPos = Vector2.Lerp(_specPos, _specTarget, k);
+
+            float dpi = _view.DpiScale;
             const float halfSize = 310f;
-            _view.SetElementProperty("spec", "left", F(_spec.x - halfSize) + "px");
-            _view.SetElementProperty("spec", "top", F(_spec.y - halfSize) + "px");
+            float left = _specPos.x / dpi - halfSize;
+            float top = (Screen.height - _specPos.y) / dpi - halfSize;
+            if (Mathf.Abs(left - _specLeft) > 1f || Mathf.Abs(top - _specTop) > 1f)
+            {
+                _specLeft = left;
+                _specTop = top;
+                _view.SetElementProperty("spec", "left", F(left) + "px");
+                _view.SetElementProperty("spec", "top", F(top) + "px");
+            }
         }
 
-        private Vector2 _spec;
+        private Vector2 _specTarget, _specPos;
+        private float _specLeft = float.NaN, _specTop = float.NaN;
         private bool _specInit;
 
         private static string F(float v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);

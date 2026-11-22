@@ -590,7 +590,7 @@ select selectbox option:hover {
         /// 请求重绘。默认 linger 留 2 帧，覆盖布局/事件在后续帧的传播
         /// （例如事件处理器里 <see cref="SetElementText"/> 触发的重新排版）。
         /// </summary>
-        private void RequestRender() => RequestRender(2);
+        private void RequestRender() => RequestRender(1);
 
         /// <summary>请求重绘，并指定需要连续重绘的帧数。</summary>
         private void RequestRender(int linger)
