@@ -21,7 +21,9 @@ RmlUi 本身没问题，问题在**渲染管线是「整篇文档级脏判定 + 
 | 1 | 脏判定是整篇文档级：任意 `SetElementProperty`/`SetElementText`/hover → `wg_render` 全量重光栅 1920×1080 + 8MB 纹理整张上传 | 库 | 10~20ms/帧，188fps→20~30fps | **已修**（两遍渲染 + 脏区域） |
 | 2 | 每帧写 CSS 属性（镜面高光每帧 2 次 `left/top`；tooltip 每帧写 `left/top`） | 模组 | 鼠标不动也永久「脏」，空闲 30fps | **已修**（去重 + 移出文档） |
 | 3 | 呈现层没有动画通道，入场动画只能改文档属性 → 每帧重绘 | 库 | 「要动画」=「要掉帧」 | **已修**（`PresentOnGui(alpha, scale, interlude)`） |
-| 4 | 磨砂每帧抓屏 + 重算高斯 | 库/模组 | 暂停期间 GPU 空转 | **已修**（`MarkSourceDirty`，暂停只算一次） |
+| 4 | 磨砂每帧抓屏 + 重算高斯 | 库/模组 | 暂停期间 GPU 空转 | **已修**（`StaticSource` 由调用方显式开启） |
+| 4b | `MarkSourceDirty` 只置 `_sourceDirty`，没清 `_captured` → Blur 先于 Capture 跑，把脏标记清掉，Capture 永远跳过 → **磨砂定格在第一次抓到的画面** | 库 | 暂停菜单第二次打开时背景不变 | **已修**（`MarkSourceDirty` 同时置 `_captured = false`） |
+| 4c | `SaveLayerAsTexture` 把阴影纹理补成正方形，与 RmlUi 记录的 w×h 不一致 → v 被放大 side/h 倍 | 库 | 非方形卡片的光影整体变形/错位 | **已修**（纹理尺寸严格等于 scissor，新增 `BoxShadowShapeTest`） |
 | 5 | 后端是 flipY（Unity bottom-up）但核心不知道 → `box-shadow: 0 24px` 画到元素**上方** | 库 | 「偏移的副本卡片」 | **已修**（`wg_set_flip_y` + 核心取反） |
 | 6 | `SaveLayerAsTexture` 在 flipY 下把源矩形和目标各翻一次 | 库 | 阴影纹理里面板背景错位（真·重影） | **已修** |
 | 7 | 位图 → 纹理只能全量（premul→unpremul 2M 像素 + 8MB 上传） | 库 | 小改动也要付全屏代价 | **已修**（脏区分块上传） |

@@ -250,10 +250,18 @@ namespace CuRmlGUI.Render
             _captured = true;
         }
 
-        /// <summary>来源变了（重新抓屏并重算模糊）。</summary>
+        /// <summary>
+        /// 来源变了：下一次 <see cref="Capture"/> 必须重新抓屏，并且重算模糊。
+        ///
+        /// <para>这里必须同时把 <c>_captured</c> 置 false。否则一帧内的顺序会出错：
+        /// <c>Update</c> 里的 <see cref="Blur"/> 先于 <c>OnGUI</c> 里的 <see cref="Capture"/> 执行，
+        /// Blur 会拿**旧的** _screen 算完并把脏标记清掉，随后 Capture 判定「不脏」直接跳过 ——
+        /// 磨砂就会永远停在上一次抓到的画面上（暂停菜单第二次打开时背景不变，就是这个 bug）。</para>
+        /// </summary>
         public void MarkSourceDirty()
         {
             _sourceDirty = true;
+            _captured = false;
             _ready = false;
         }
 
