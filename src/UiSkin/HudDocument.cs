@@ -56,6 +56,7 @@ namespace CuRmlGUI.UiSkin
                     + "; white-space: nowrap; }");
             }
 
+            r.AppendLine("  <div id=\"holdplate\" class=\"glassPlate\"></div>");
             r.AppendLine("  <button id=\"craft\" class=\"glassBtn\"><div id=\"craftIco\" class=\"ico\"></div></button>");
             r.AppendLine("  <div id=\"gunmenu\" class=\"glassPanel\"></div>");
             r.AppendLine("</body>");
@@ -87,19 +88,30 @@ body { width: 100%; height: 100%; font-family: __FAMILY__; color: #ffffff;
 /* ===== 合成按钮：原版就是可点图标 → 玻璃按钮 ===== */
 .glassBtn { position: absolute; left: 0px; bottom: 9.76px; width: 72.07px; height: 72.07px;
   border-radius: 16px; pointer-events: auto;
-  background-color: rgba(255,255,255,0.10);
-  border-width: 1px; border-color: rgba(255,255,255,0.28);
+  background-color: rgba(255,255,255,0.09);
   box-shadow:
-      inset 0 1px 1px rgba(255,255,255,0.40),
-      inset 0 -1px 1px rgba(255,255,255,0.16),
-      0 2px 8px rgba(0,0,0,0.30); }
-.glassBtn:hover { background-color: rgba(255,255,255,0.18); }
+      inset 0 1px 1px rgba(255,255,255,0.34),
+      inset 0 -1px 1px rgba(255,255,255,0.12),
+      0 2px 8px rgba(0,0,0,0.26); }
+.glassBtn:hover { background-color: rgba(255,255,255,0.16); }
 .glassBtn:active {
-  background-color: rgba(0,0,0,0.24);
+  background-color: rgba(0,0,0,0.22);
   box-shadow: inset 0 2px 5px rgba(0,0,0,0.55), inset 0 -1px 2px rgba(0,0,0,0.25); }
 .glassBtn .ico { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px;
   margin-left: -24px; margin-top: -24px; pointer-events: none;
   decorator: image(__ICON_CRAFT__ contain); }
+
+/* ===== 手持物品图标底板：原版 uiBlockMini 是黑底白框 → 换成玻璃 =====
+   HoldingImageContainer 100x100，锚点(0,1) ap(50,-50) → left 0, top 0（左上角）。
+   子节点 Holding（动态物品图标）仍是原版渲染，玻璃只补底。 */
+.glassPlate { position: absolute; left: 0px; top: 0px; width: 100px; height: 100px;
+  border-radius: 14px; pointer-events: none;
+  background-color: rgba(255,255,255,0.10);
+  border-width: 1px; border-color: rgba(255,255,255,0.22);
+  box-shadow:
+      inset 0 1px 1px rgba(255,255,255,0.34),
+      inset 0 -1px 1px rgba(255,255,255,0.12),
+      0 2px 10px rgba(0,0,0,0.30); }
 
 /* ===== 枪械菜单底板：原版 gunmenubackground 是 64x20 拉伸图 → 换成玻璃面板 =====
    只替换底板本身，菜单内的图标/文本仍是原版渲染（不 cull 子节点）。 */

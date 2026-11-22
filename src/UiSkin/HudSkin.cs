@@ -47,19 +47,24 @@ namespace CuRmlGUI.UiSkin
             { "status1t", "status2t", "holdingt", "holdingSubT" };
 
         private readonly GameObject[] _go = new GameObject[NText];
-        private readonly CanvasRenderer[][] _culled = new CanvasRenderer[NText][];
+
+        // 每帧要隐藏的原版节点（根 + 整棵子树，一次收全，避免每帧再 Find/GetComponent）
+        private readonly GameObject[][] _hideGroups = new GameObject[NText][];
         private readonly Component[] _textComp = new Component[NText];
         private readonly string[] _textCache = new string[NText];
         private readonly bool[] _shown = new bool[NText];
 
         private GameObject _craftGo;
-        private CanvasRenderer[] _craftCulled;
+        private GameObject[] _craftHide;
         private Button _craftButton;
         private bool _craftShown = true;
 
         private GameObject _gunMenuGo;
-        private CanvasRenderer _gunMenuBg;   // 只 cull 底板本身，不动子节点
         private bool _gunShown = true;
+
+        // 手持物品图标容器：根节点 sprite=uiBlockMini（黑底白框）→ 换成玻璃底
+        private GameObject _holdingPlateGo;
+        private bool _plateShown = true;
 
         private void Update()
         {
@@ -123,7 +128,7 @@ namespace CuRmlGUI.UiSkin
             {
                 var t = Find(NativeNames[i]);
                 _go[i] = t != null ? t.gameObject : null;
-                _culled[i] = t != null ? t.GetComponentsInChildren<CanvasRenderer>(true) : null;
+                _hideGroups[i] = _go[i] != null ? Subtree(_go[i]) : null;
                 _textComp[i] = t != null
                     ? (Component)(t.GetComponent<TextMeshProUGUI>() ?? (Component)t.GetComponent<UnityEngine.UI.Text>())
                     : null;
@@ -132,20 +137,38 @@ namespace CuRmlGUI.UiSkin
 
             var craft = Find("CraftButton");
             _craftGo = craft != null ? craft.gameObject : null;
-            _craftCulled = craft != null ? craft.GetComponentsInChildren<CanvasRenderer>(true) : null;
-            _craftButton = craft != null ? craft.GetComponent<Button>() : null;
+            _craftHide = _craftGo != null ? Subtree(_craftGo) : null;
+            _craftButton = _craftGo != null ? _craftGo.GetComponent<Button>() : null;
 
-            // GunMenu 底板：只 cull 根节点自己的 CanvasRenderer（底板图），子节点的图标/文本保持原版渲染。
+            // GunMenu 底板：只隐藏底板节点自己（gunmenubackground 是 64x20 拉伸图），
+            // 菜单内的图标/文本保持原版渲染。
             var gun = Find("GunMenu");
             _gunMenuGo = gun != null ? gun.gameObject : null;
-            _gunMenuBg = gun != null ? gun.GetComponent<CanvasRenderer>() : null;
 
-            Log?.LogInfo("[CuRmlGUI] hud components: " + _go[0] + "/" + _go[1] + "/" + _go[2] + "/" + _go[3]
-                + " craft=" + (_craftButton != null) + " gunMenuBg=" + (_gunMenuBg != null)
-                + " cullCounts=" + CullCount(0) + "," + CullCount(1) + "," + CullCount(2) + "," + CullCount(3));
+            // 手持物品图标容器：根节点就是那块「黑底白框」（sprite=uiBlockMini，100x100 左上角）
+            var plate = Find("HoldingImageContainer");
+            _holdingPlateGo = plate != null ? plate.gameObject : null;
+
+            Log?.LogInfo("[CuRmlGUI] hud components: " + NameOf(_go[0]) + "/" + NameOf(_go[1]) + "/"
+                + NameOf(_go[2]) + "/" + NameOf(_go[3])
+                + " craft=" + (_craftButton != null) + " gunMenu=" + (_gunMenuGo != null)
+                + " holdPlate=" + (_holdingPlateGo != null)
+                + " hideCounts=" + HideCount(0) + "," + HideCount(1) + "," + HideCount(2) + "," + HideCount(3)
+                + " craftHide=" + (_craftHide != null ? _craftHide.Length : -1));
         }
 
-        private int CullCount(int i) { return _culled[i] != null ? _culled[i].Length : -1; }
+        private static string NameOf(GameObject go) { return go != null ? go.name : "-"; }
+
+        private int HideCount(int i) { return _hideGroups[i] != null ? _hideGroups[i].Length : -1; }
+
+        /// <summary>根 + 全部后代（每帧隐藏用，一次性收好，免得每帧 GetComponentInChildren）。</summary>
+        private static GameObject[] Subtree(GameObject root)
+        {
+            var all = root.GetComponentsInChildren<Transform>(true);
+            var list = new GameObject[all.Length];
+            for (int i = 0; i < all.Length; i++) list[i] = all[i].gameObject;
+            return list;
+        }
 
         private Transform Find(string name)
         {
@@ -217,16 +240,48 @@ namespace CuRmlGUI.UiSkin
 
         private void HideNative()
         {
-            for (int i = 0; i < NText; i++) CullAll(_culled[i]);
-            CullAll(_craftCulled);
-            if (_gunMenuBg != null) _gunMenuBg.cull = true;
+            for (int i = 0; i < NText; i++) HideGroup(_hideGroups[i]);
+            HideGroup(_craftHide);
+
+            // GunMenu 底板：只关底板节点自己（gunmenubackground 是 64x20 拉伸图），
+            // 菜单内的图标/文本保持原版渲染。
+            HideRoot(_gunMenuGo);
+
+            // 手持物品图标容器：根节点 sprite=uiBlockMini（黑底白框）→ 只关它自己，
+            // 子节点 Holding（动态物品图标）保持原版渲染，由我们补一块玻璃底。
+            HideRoot(_holdingPlateGo);
         }
 
-        private static void CullAll(CanvasRenderer[] rs)
+        private static void HideGroup(GameObject[] gos)
         {
-            if (rs == null) return;
-            for (int i = 0; i < rs.Length; i++)
-                if (rs[i] != null) rs[i].cull = true;
+            if (gos == null) return;
+            for (int i = 0; i < gos.Length; i++) HideRoot(gos[i]);
+        }
+
+        /// <summary>
+        /// 关掉一个节点**自己**的渲染（不含子节点）。
+        ///
+        /// <b>为什么不能只靠 <c>CanvasRenderer.cull</c></b>：那是 Canvas 在 culling 阶段自己写的内部字段，
+        /// 每帧被重置，单独设它等于没设（上一版就是这么失败的 —— 原版 HUD 一点没被隐藏）。
+        /// 所以走<b>组件级隐藏</b>：把 <c>Image</c> / <c>Text</c> / <c>TextMeshPro</c> 的颜色透明掉，
+        /// 再顺手把 cull 置真兜底。<c>GameObject</c> 保持 active，文本数据源照常能读。
+        /// </summary>
+        private static void HideRoot(GameObject go)
+        {
+            var rs = go.GetComponents<CanvasRenderer>();
+            if (rs != null)
+                for (int i = 0; i < rs.Length; i++)
+                    if (rs[i] != null) rs[i].cull = true;
+
+            var gs = go.GetComponents<Graphic>();
+            if (gs != null)
+                for (int i = 0; i < gs.Length; i++)
+                    if (gs[i] != null) gs[i].color = Color.clear;
+
+            if (go.GetComponent<TextMeshProUGUI>() is TextMeshProUGUI tmp)
+                tmp.color = Color.clear;
+            var u = go.GetComponent<UnityEngine.UI.Text>();
+            if (u != null) u.color = Color.clear;
         }
 
         private void SyncTexts()
@@ -247,6 +302,7 @@ namespace CuRmlGUI.UiSkin
             // 合成按钮：原版不活动时我们也不画（否则凭空多出可点的玻璃按钮）
             SyncVisibleCraft();
             SyncVisible("gunmenu", _gunMenuGo, ref _gunShown);
+            SyncVisible("holdplate", _holdingPlateGo, ref _plateShown);
         }
 
         private void SyncVisible(int i, GameObject go)
