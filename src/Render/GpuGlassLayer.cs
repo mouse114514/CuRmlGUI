@@ -186,11 +186,24 @@ namespace CuRmlGUI.Render
         /// 在 OnGUI Repaint、绘制自己的 UI **之前**调用：GPU 抓屏。
         /// 调用前必须先以 <c>alpha = 0</c> 画一次 UI，让画面合帧成「不含我们 UI」的最终屏幕。
         /// </summary>
+        public Texture SourceTexture { get; set; }
+
+        public UnityEngine.UI.RawImage BackdropImage { get; set; }
+
         public void Capture()
         {
             if (!Visible) return;
             EnsureTargets();
-            ScreenCapture.CaptureScreenshotIntoRenderTexture(_screen);
+
+            if (SourceTexture != null)
+            {
+                // 世界画面（相机单独渲染，不含 Overlay UI）→ 拷进 _screen 复用后面的模糊链。
+                Graphics.Blit(SourceTexture, _screen);
+            }
+            else
+            {
+                ScreenCapture.CaptureScreenshotIntoRenderTexture(_screen);
+            }
             _captured = true;
         }
 
@@ -244,6 +257,14 @@ namespace CuRmlGUI.Render
         {
             // 首次模糊完成之前 _glass 尚无有效内容，跳过以免显示一帧未初始化的 RT。
             if (!Visible || !IsAvailable || !_ready || _glass == null) return;
+
+            // 低层 Canvas 模式：把模糊结果交给 RawImage，由 UGUI 在游戏 UI 之下绘制，
+            // 这样只有世界被模糊，游戏/其它模组的 UI 仍然是清晰的。
+            if (BackdropImage != null)
+            {
+                BackdropImage.texture = _glass;
+                return;
+            }
 
             _material.SetTexture("_MainTex", _glass);
 

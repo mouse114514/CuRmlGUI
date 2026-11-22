@@ -53,35 +53,66 @@ namespace CuRmlGUI.UiSkin
         private void Update()
         {
             var ph = global::PauseHandler.main;
-            if (ph == null || !ph.isPaused) { _appliedProgress = -1f; return; }
+            if (ph == null || !ph.isPaused)
+            {
+                _pausedNow = false;
+                if (_backdropCanvas != null && _backdropCanvas.gameObject.activeSelf)
+                    _backdropCanvas.gameObject.SetActive(false);
+                _appliedProgress = -1f;
+                return;
+            }
+
+            if (!_pausedNow) { _pausedSince = Time.unscaledTime; _worldCaptured = false; }
 
             if (!_loaded) Init();
             if (_view == null) return;
 
+            _pausedNow = true;
+
             int w = Mathf.Max(1, Screen.width), h = Mathf.Max(1, Screen.height);
-            if (w != _w || h != _h) { _w = w; _h = h; _view.SetSize(w, h, UiScale()); }
+            if (w != _w || h != _h)
+            {
+                _w = w; _h = h;
+                _view.SetSize(w, h, UiScale());
+                ResizeWorldTarget(w, h);
+            }
 
             HideNative(ph);
 
-            // 设置页是独立 UGUI，而 RmlUi（IMGUI）画在所有 UGUI 之上：
-            // 设置页打开时必须停止绘制暂停页，否则会挡在设置页前面。
-            if (IsSettingsOpen()) return;
+            bool settings = IsSettingsOpen();
+            ShowUi(!settings);
 
-            if (!_loggedOnce) { _loggedOnce = true; LogSlots(); }
-            SyncQuitTint(ph);
-            SyncTooltips();
-            UpdateText(ph);
-            ApplyProgress(ph.pauseProgress);
-            UpdateSpot(ph.pauseProgress);
+            // 兜底：若相机回调一直没来（拿不到世界画面），退回抓屏（会连 UI 一起糊，
+            // 但至少不是一块黑）。
+            if (!_worldCaptured && Time.unscaledTime - _pausedSince > 0.6f && _view.GpuGlass != null
+                && _view.GpuGlass.SourceTexture != null)
+            {
+                _view.GpuGlass.SourceTexture = null;
+                Log?.LogInfo("[CuRmlGUI] world capture unavailable -> fallback to screen capture");
+            }
 
-            try { _view.Update(); ForwardMouse(); } catch (Exception e) { Log?.LogError("[CuRmlGUI] PauseMenuSkin: " + e); }
+            if (!settings)
+            {
+                if (!_loggedOnce) { _loggedOnce = true; LogSlots(); }
+                SyncQuitTint(ph);
+                SyncTooltips();
+                UpdateText(ph);
+                ApplyProgress(ph.pauseProgress);
+                UpdateSpot(ph.pauseProgress);
+                try { _view.Update(); ForwardMouse(); } catch (Exception e) { Log?.LogError("[CuRmlGUI] PauseMenuSkin: " + e); }
+            }
+            else
+            {
+                // 设置页在上：暂停面板隐藏，但背景磨砂/黑幕继续（否则世界会突然变清晰）。
+                try { _view.Update(); } catch (Exception e) { Log?.LogError("[CuRmlGUI] PauseMenuSkin: " + e); }
+            }
         }
 
         private void OnGUI()
         {
             if (_view == null) return;
             var ph = global::PauseHandler.main;
-            if (ph == null || !ph.isPaused || ph.pauseProgress <= 0.001f || IsSettingsOpen()) return;
+            if (ph == null || !ph.isPaused || ph.pauseProgress <= 0.001f) return;
             _view.PresentOnGui();
         }
 
@@ -107,10 +138,106 @@ namespace CuRmlGUI.UiSkin
             ResolveTooltips(ph);
             RegisterAllIcons();
 
+            SetupBackdrop();
+
             _appliedProgress = -1f;
             BuildDocument();
             _loaded = true;
             Log?.LogInfo("[CuRmlGUI] Pause menu replaced (LoadDocument + EnableGpuGlass).");
+        }
+
+        // ------------------------------------------------------------------ 背景（只模糊世界）
+
+        private RenderTexture _worldRT;
+        private Canvas _backdropCanvas;
+        private RawImage _backdropImage;
+        private Camera _worldCam;
+        private bool _pausedNow;
+        private bool _worldCaptured;
+        private float _pausedSince;
+
+        /// <summary>
+        /// 磨砂源改成「单独渲染的世界画面」+ 低 sortingOrder 的 UGUI 画布：
+        /// 这样只有世界被模糊，游戏自身 UI 和其它模组的 UI 保持清晰（原版暂停也是只压暗世界）。
+        /// </summary>
+        private void SetupBackdrop()
+        {
+            if (_backdropCanvas != null) return;
+
+            int w = Mathf.Max(1, Screen.width), h = Mathf.Max(1, Screen.height);
+            _worldRT = new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32) { name = "CuRmlGUI-World" };
+            _worldRT.Create();
+
+            var root = new GameObject("CuRmlGUI-Backdrop");
+            UnityEngine.Object.DontDestroyOnLoad(root);
+            root.SetActive(false);
+
+            _backdropCanvas = root.AddComponent<Canvas>();
+            _backdropCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _backdropCanvas.sortingOrder = -30000;   // 在所有游戏 UI 之下
+
+            var imgGo = new GameObject("blur");
+            imgGo.transform.SetParent(root.transform, false);
+            _backdropImage = imgGo.AddComponent<RawImage>();
+            _backdropImage.raycastTarget = false;
+            var rt = _backdropImage.rectTransform;
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+
+            _worldCam = Camera.main;
+            if (_worldCam == null)
+            {
+                var cams = UnityEngine.Object.FindObjectsOfType<Camera>();
+                if (cams != null && cams.Length > 0) _worldCam = cams[0];
+            }
+        }
+
+        private void ResizeWorldTarget(int w, int h)
+        {
+            if (_worldRT == null || (_worldRT.width == w && _worldRT.height == h)) return;
+            _worldRT.Release();
+            _worldRT.width = w;
+            _worldRT.height = h;
+            _worldRT.Create();
+        }
+
+        private void OnEnable() { }
+
+        private void Start()
+        {
+            UnityEngine.Rendering.RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
+        }
+
+        private void OnDisable()
+        {
+            UnityEngine.Rendering.RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
+        }
+
+        /// <summary>
+        /// 某个相机渲染结束时，把它的画面拷进 _worldRT。
+        /// Overlay 的 UGUI 不在相机渲染里，所以「只模糊世界」自然成立。
+        /// </summary>
+        private void OnEndCameraRendering(UnityEngine.Rendering.ScriptableRenderContext context, Camera cam)
+        {
+            if (!_pausedNow || _worldRT == null) return;
+            if (_worldCam != null && cam != _worldCam) return;
+            if (_backdropCanvas != null && !_backdropCanvas.gameObject.activeSelf) return;
+
+            var prev = RenderTexture.active;
+            try { Graphics.Blit(null, _worldRT); _worldCaptured = true; }
+            catch (Exception e) { Log?.LogError("[CuRmlGUI] world capture failed: " + e); }
+            finally { RenderTexture.active = prev; }
+        }
+
+        /// <summary>设置页打开时只隐藏「我们的」面板，背景磨砂/黑幕继续。</summary>
+        private bool _uiShown = true;
+        private void ShowUi(bool show)
+        {
+            if (_uiShown == show) return;
+            _uiShown = show;
+            _view.SetElementProperty("ui", "display", show ? "" : "none");
         }
 
         private void RegisterAllIcons()
@@ -228,6 +355,12 @@ namespace CuRmlGUI.UiSkin
             glass.CornerRadius = 0;
             glass.RefractionPixels = 0f;
             glass.BlurStepPixels = 1f;
+
+            // 只模糊「世界」：磨砂源是单独渲染的相机画面，结果画在低层 UGUI 画布上，
+            // 游戏 UI / 其它模组 UI 都不会被糊掉。
+            glass.SourceTexture = _worldRT;
+            glass.BackdropImage = _backdropImage;
+            if (_backdropCanvas != null) _backdropCanvas.gameObject.SetActive(true);
 
             // 重建后文本/几何都要重新灌一遍。
             _lastText = "";
