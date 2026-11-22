@@ -32,10 +32,14 @@ namespace CuRmlGUI.UiSkin
     <div id=""bg""></div>
     <div id=""panelGlow""></div>
     <div id=""panel""></div>
+    <div id=""panelRim""></div>
     <div id=""ptext"">PAUSED</div>
     <button id=""left"" class=""pb""></button>
     <button id=""middle"" class=""pb""></button>
     <button id=""right"" class=""pb""></button>
+    <div id=""rimL""></div>
+    <div id=""rimM""></div>
+    <div id=""rimR""></div>
     <div id=""tip""><div id=""tipName"" class=""tipn""></div><div id=""tipDesc"" class=""tipd""></div></div>
   </div>
 </body>
@@ -47,8 +51,12 @@ body { width: 100%; height: 100%; font-family: __FAMILY__; color: #ffffff; }
 #bg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.55); }
 /* 外泛光：静态贴图元素（渲染路径正确），不参与阴影纹理 */
 #panelGlow { position: absolute; left: 50%; top: 50%; width: 900px; height: 900px;
-  margin-left: -450px; margin-top: -450px; opacity: 0.12;
+  margin-left: -450px; margin-top: -450px; opacity: 0.18;
   decorator: image(icon:spot contain); pointer-events: none; }
+/* 边缘轮廓光（顶部最亮，贴图已带方向性） */
+#panelRim { position: absolute; left: 50%; top: 50%; width: 600px; height: 600px;
+  margin-left: -300px; margin-top: -300px; opacity: 0.55;
+  decorator: image(icon:rim contain); pointer-events: none; }
 /* 面板：半透明玻璃 + 1px 淡边 + 上亮下暗的渐变（不用 box-shadow） */
 #panel { position: absolute; left: 50%; top: 50%; width: 600px; height: 600px;
   margin-left: -300px; margin-top: -300px; border-radius: 300px;
@@ -74,6 +82,12 @@ body { width: 100%; height: 100%; font-family: __FAMILY__; color: #ffffff; }
 #middle { left: 50%; top: 50%; margin-left: -60px;  margin-top: 361px; decorator: image(__ICON_MIDDLE__ contain); }
 #right  { left: 50%; top: 50%; margin-left: 180px;  margin-top: 289px; decorator: image(__ICON_RIGHT__ contain); }
 /* tooltip：跟随鼠标，超出屏幕自动收进去（同样不用 box-shadow） */
+#rimL { position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; margin-left: -300px; margin-top: 289px;
+  opacity: 0.85; decorator: image(icon:rim contain); pointer-events: none; }
+#rimM { position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; margin-left: -60px; margin-top: 361px;
+  opacity: 0.85; decorator: image(icon:rim contain); pointer-events: none; }
+#rimR { position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; margin-left: 180px; margin-top: 289px;
+  opacity: 0.85; decorator: image(icon:rim contain); pointer-events: none; }
 #tip { position: absolute; left: 0; top: 0; width: 250px; padding: 10px 12px; border-radius: 12px;
   background-color: rgba(10,12,18,0.94); opacity: 0; pointer-events: none;
   transition: opacity 0.12s;

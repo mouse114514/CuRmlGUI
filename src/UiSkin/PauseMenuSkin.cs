@@ -137,6 +137,7 @@ namespace CuRmlGUI.UiSkin
             RegisterIcon("exit");
             RegisterIcon("suicide");
             RegisterIcon("spot");
+            RegisterIcon("rim");
         }
 
         private bool RegisterIcon(string name)
@@ -255,7 +256,7 @@ namespace CuRmlGUI.UiSkin
             if (_uiShown == show) return;
             _uiShown = show;
             string v = show ? "" : "none";
-            string[] ids = { "panel", "ptext", "left", "middle", "right", "tip", "panelGlow" };
+            string[] ids = { "panel", "ptext", "left", "middle", "right", "tip", "panelGlow", "panelRim", "rimL", "rimM", "rimR" };
             for (int i = 0; i < ids.Length; i++) _view.SetElementProperty(ids[i], "display", v);
         }
 
