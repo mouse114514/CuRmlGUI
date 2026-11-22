@@ -74,6 +74,11 @@ namespace CuRmlGUI.RenderTest
                 failures += CheckIcon(noRelease, "[无释放回调] settings 图标", BtnSettingsX, BtnSettingsY);
             }
 
+            // 局部更新：真实暂停菜单文档上「无变化 → 跳过渲染」「改图标/文字 → 只重画小区域」，
+            // 且局部结果必须和整帧重绘逐像素一致。
+            failures += PartialUpdateTest.RunPauseDoc(flip, fontPath, family, rml, css,
+                @"D:\BepInEx\CuRmlGUI\assets\icons", W, H);
+
             Console.WriteLine(failures == 0 ? "  ALL PAUSE CHECKS PASSED" : $"  {failures} PAUSE CHECK(S) FAILED");
             return failures;
         }

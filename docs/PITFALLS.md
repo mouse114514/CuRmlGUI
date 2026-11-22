@@ -138,6 +138,39 @@
 - git 历史里若混入 token，GitHub 的 secret scanning 会拦截 `push`（用 `git filter-branch` 从历史移除后 force push）。
 - 改 CG 风格控件时：RmlUi 的 `inset 0 0 0 1px`（spread 无 blur 的一圈边）会**画在顶部高光之上**，把高光压淡——需要调整 shadow 顺序或去掉。
 
+### 4.1 每帧全屏重绘是帧率杀手（已内置「局部更新」）
+
+RmlUi 的脏判定是**整篇文档**级别：`SetElementProperty` / `SetElementText` / 鼠标 hover 只要改了
+任何东西，`wg_render` 就会把整屏（1920×1080）重新光栅化，再把 8MB 纹理整张传上 GPU。
+实测：tooltip 跟随鼠标 = 每帧 10~20ms，帧率从 188 掉到 20~30。
+
+库里的做法（`SkiaCompositor` + `WebGuiView.Update`）是两遍渲染：
+
+1. **记录遍**：`BeginRecordPass()` → `wg_render()`。只记录绘制调用（句柄、纹理、顶点哈希、包围盒），
+   **不写基座位图**；和上一帧命令列表比较：
+   - 完全一致 → 本帧直接跳过（不光栅、不上传）。这就是「静止时零成本」。
+   - 不一致 → 取首尾不同的命令段，并上两帧的包围盒，得到脏区域。
+2. **渲染遍**：`BeginFrame(partial, dirty)` 把脏区域擦成透明，再用 `wg_render()` 重放所有调用
+   （不相交的直接跳过，相交的夹到脏区域），最后只上传脏区域的纹理分块（256×256 暂存 + `Graphics.CopyTexture`）。
+
+几个必须遵守的细节（踩过的坑）：
+
+- **记录遍不能跳「图层内」的绘制**。box-shadow 的纹理是在 `PushLayer` 之后用图层内容生成的
+  （`GeometryBoxShadow::GenerateTexture` → `SaveLayerAsTexture`），记录遍若把图层绘制也跳过，
+  缓存下来的阴影纹理就是空的。因此：基座上的绘制跳过，**图层内的绘制照常真实执行**。
+- **记录遍不能往基座合成图层**（`CompositeLayers(dst=基座)`）：跳过后保守地整帧重绘，
+  否则基座的脏区域外会残留不完整的合成结果。
+- **脏区域要并上「上一帧」的包围盒**，否则元素移走后旧位置不会被擦掉。
+- **比较纹理内容变化**：纹理句柄不变但内容被替换（`RegisterTexture` 重注册）时几何完全一样，
+  比较不出差异 → `InvalidateCommands()` 直接强制整帧。
+- **裁剪遮罩不能进哈希用「版本号」**：遮罩每帧重建，版本号每帧递增会把所有绘制都判定成变化
+  （永远整帧重绘）。要哈希**路径点本身**（同形状每帧给同样的点）。
+- 动画/呈现层不要走文档：入场缩放、黑幕淡入、鼠标镜面高光都是 `OnGUI` 里的 GPU 四边形 /
+  投影矩阵（`PresentOnGui(alpha, scale, betweenGlassAndUi)`、`GpuGlassLayer.PresentScale`），
+  一次文档重绘都不用。
+- 回归：`tools/render-test/PartialUpdateTest.cs` 断言「无变化 → 跳过渲染」、
+  「脏区域收缩到变化元素附近」、「局部结果与整帧重绘逐像素一致」，并跑在真实暂停菜单文档上。
+
 ---
 
 ## 五、浏览器写法 → RmlUi 等价（CuRmlGUI 的 CssCompat 已自动重写）

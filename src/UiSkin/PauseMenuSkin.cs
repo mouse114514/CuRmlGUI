@@ -49,7 +49,9 @@ namespace CuRmlGUI.UiSkin
         private void Update()
         {
             var ph = global::PauseHandler.main;
-            if (ph == null || !ph.isPaused)
+            // 退场动画期间 isPaused 已经为 false，但 pauseProgress 还在下降 —— 仍要驱动呈现。
+            bool animating = ph != null && ph.pauseProgress > 0f;
+            if (ph == null || (!ph.isPaused && !animating))
             {
                 if (_view != null) _view.MaxRenderFps = 20f;
                 _wasPaused = false;
@@ -61,7 +63,7 @@ namespace CuRmlGUI.UiSkin
             if (_view == null) return;
 
             // 每次重新进入暂停：世界可能已变，让磨砂重算一次（之后就不再重算）。
-            if (!_wasPaused)
+            if (ph.isPaused && !_wasPaused)
             {
                 _wasPaused = true;
                 _pausedFrames = 0;
@@ -69,25 +71,40 @@ namespace CuRmlGUI.UiSkin
                 if (_view.GpuGlass != null) _view.GpuGlass.MarkSourceDirty();
             }
 
-            // tooltip/悬停要跟手，但不要每帧都重绘整屏：上限给 30，静止时不会有脏状态就不会重绘。
-            _view.MaxRenderFps = 30f;
+            // 画面没变化时库会直接跳过光栅/上传（记录遍比对），因此这里可以放心给高一点，
+            // 让 tooltip/悬停跟手。
+            _view.MaxRenderFps = 60f;
 
             int w = Mathf.Max(1, Screen.width), h = Mathf.Max(1, Screen.height);
             if (w != _w || h != _h) { _w = w; _h = h; _view.SetSize(w, h, UiScale()); }
 
-            HideNative(ph);
+            if (ph.isPaused) HideNative(ph);
 
-            bool settings = IsSettingsOpen();
+            bool settings = ph.isPaused && IsSettingsOpen();
             ShowUi(!settings);
 
             if (!settings)
             {
-                if (!_loggedOnce) { _loggedOnce = true; LogSlots(); LogGeometry(ph); }
-            else if (++_pausedFrames == 20) LogGeometry(ph);
-                SyncQuitTint(ph);
-                SyncTooltips();
-                UpdateText(ph);
-                try { _view.Update(); ForwardMouse(); } catch (Exception e) { Log?.LogError("[CuRmlGUI] PauseMenuSkin: " + e); }
+                if (ph.isPaused)
+                {
+                    if (!_loggedOnce) { _loggedOnce = true; LogSlots(); LogGeometry(ph); }
+                    else
+                    {
+                        ++_pausedFrames;
+                        if (_pausedFrames == 20) LogGeometry(ph);
+                        else if (_pausedFrames > 20 && _pausedFrames % 240 == 0)
+                            Log?.LogInfo("[CuRmlGUI] render: " + _view.TakeRenderStats());
+                    }
+                    SyncQuitTint(ph);
+                    SyncTooltips();
+                    UpdateText(ph);
+                }
+                try
+                {
+                    _view.Update();
+                    if (ph.isPaused) ForwardMouse();
+                }
+                catch (Exception e) { Log?.LogError("[CuRmlGUI] PauseMenuSkin: " + e); }
             }
             else
             {
@@ -99,15 +116,40 @@ namespace CuRmlGUI.UiSkin
         {
             if (_view == null) return;
             var ph = global::PauseHandler.main;
-            if (ph == null || !ph.isPaused) return;
-            _view.PresentOnGui();
+            if (ph == null) return;
+
+            float p = Mathf.Clamp01(ph.pauseProgress);
+            if (p <= 0f) return;
+
+            // 入场/退场动画完全在呈现层完成（整体缩放 + 黑幕淡入），**不触发任何文档重绘**：
+            // 与原版 PauseHandler.Update 一致：黑幕 alpha = InOutCubic(p)，
+            // 面板/按钮整体 scale = OutCubic(p)。
+            float scale = global::Utils.OutCubic(p);
+            float dim = DimAlpha * global::Utils.InOutCubic(p);
+
+            _view.PresentOnGui(-1000, 1f, scale, () => DrawDim(dim));
 
             // 鼠标镜面高光：走 GPU blit，不经过 RmlUi 文档（否则鼠标一动物理上就在全屏重绘）
-            if (!IsSettingsOpen() && ph.pauseProgress > 0.5f)
+            if (p > 0.995f && !IsSettingsOpen())
             {
                 EnsureSpecTexture();
                 if (_specTex != null) DrawSpecular(_specTex);
             }
+        }
+
+        private const float DimAlpha = 0.45f;
+
+        /// <summary>黑幕：一次全屏 GPU 四边形（不经过文档），alpha 随入场进度淡入。</summary>
+        private void DrawDim(float alpha)
+        {
+            if (alpha <= 0.001f) return;
+            var prev = GUI.color;
+            try
+            {
+                GUI.color = new Color(0f, 0f, 0f, alpha);
+                GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
+            }
+            finally { GUI.color = prev; }
         }
 
         private void EnsureSpecTexture()
@@ -348,10 +390,19 @@ namespace CuRmlGUI.UiSkin
             const float tipW = 250f, tipH = 66f;
             float left = Mathf.Clamp(mx / dpi + 18f, 4f, Mathf.Max(4f, _w / dpi - tipW - 4f));
             float top = Mathf.Clamp(my / dpi + 18f, 4f, Mathf.Max(4f, _h / dpi - tipH - 4f));
-            _view.SetElementProperty("tip", "left", F(left) + "px");
-            _view.SetElementProperty("tip", "top", F(top) + "px");
+
+            // 只在真的移动了才写属性：每次 SetElementProperty 都会让文档变脏（哪怕最终像素一样）。
+            if (Mathf.Abs(left - _tipLeft) > 0.5f || Mathf.Abs(top - _tipTop) > 0.5f)
+            {
+                _tipLeft = left;
+                _tipTop = top;
+                _view.SetElementProperty("tip", "left", F(left) + "px");
+                _view.SetElementProperty("tip", "top", F(top) + "px");
+            }
             SetTipOpacity(1f);
         }
+
+        private float _tipLeft = float.NaN, _tipTop = float.NaN;
 
         private void SetTipOpacity(float a)
         {

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using CuRmlGUI.Native;
 using CuRmlGUI.Render;
+using SkiaSharp;
 using UnityEngine;
 
 namespace CuRmlGUI
@@ -490,12 +491,30 @@ select selectbox option:hover {
         /// 在 <c>OnGUI</c> 里呈现（含 GPU 玻璃合成）。顺序：alpha=0 触发合帧 → 抓屏 → 画玻璃 → 画 UI。
         /// </summary>
         /// <param name="guiDepth">IMGUI 深度；默认尽可能靠上层。</param>
-        public void PresentOnGui(int guiDepth = -1000)
+        /// <param name="alpha">整体不透明度（入场/退场淡入淡出；不影响已渲染的纹理）。</param>
+        /// <param name="scale">
+        /// 整体缩放（以屏幕中心为原点，1 = 原尺寸）。仅改变呈现用的四边形/投影矩阵，
+        /// 不触碰 RmlUi 布局，因此缩放动画**不需要重绘**。
+        /// </param>
+        /// <param name="betweenGlassAndUi">
+        /// 在「玻璃之后、UI 之前」插入的自绘内容（例如暂停菜单的黑色遮罩）。
+        /// </param>
+        public void PresentOnGui(int guiDepth = -1000, float alpha = 1f, float scale = 1f,
+            Action betweenGlassAndUi = null)
         {
             var tex = _texture;
             if (tex == null) return;
 
+            if (scale <= 0.001f) return;
+
             var full = new Rect(0, 0, Screen.width, Screen.height);
+            var dst = full;
+            if (scale < 0.999f)
+            {
+                float w = Screen.width * scale, h = Screen.height * scale;
+                dst = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
+            }
+
             bool repaint = Event.current != null && Event.current.type == EventType.Repaint;
 
             if (repaint && _glass != null && _glass.Visible)
@@ -505,7 +524,7 @@ select selectbox option:hover {
                 {
                     // 以 alpha=0 画一次 UI：触发 GUI 合帧，使抓屏拿到「含游戏 UGUI、不含我们 UI」的画面。
                     GUI.color = new Color(1f, 1f, 1f, 0f);
-                    GUI.DrawTexture(full, tex, ScaleMode.StretchToFill, true);
+                    GUI.DrawTexture(dst, tex, ScaleMode.StretchToFill, true);
                 }
                 finally
                 {
@@ -515,6 +534,7 @@ select selectbox option:hover {
                 try
                 {
                     _glass.Capture();
+                    _glass.PresentScale = scale;
                     _glass.Draw();   // 抓屏之后画玻璃网格（位于 UI 纹理之下）
                 }
                 catch (Exception e)
@@ -524,14 +544,23 @@ select selectbox option:hover {
                 }
             }
 
+            if (repaint && betweenGlassAndUi != null)
+            {
+                try { betweenGlassAndUi(); }
+                catch (Exception e) { Debug.LogError("[CuRmlGUI] PresentOnGui interlude failed: " + e); }
+            }
+
             int prevDepth = GUI.depth;
+            var prevColor = GUI.color;
             try
             {
                 GUI.depth = guiDepth;
-                GUI.DrawTexture(full, tex, ScaleMode.StretchToFill, true);
+                if (alpha < 0.999f) GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01(alpha));
+                GUI.DrawTexture(dst, tex, ScaleMode.StretchToFill, true);
             }
             finally
             {
+                GUI.color = prevColor;
                 GUI.depth = prevDepth;
             }
         }
@@ -576,13 +605,24 @@ select selectbox option:hover {
             if (fps > 0f && UnityEngine.Time.unscaledTime - _lastRenderTime < 1f / fps)
                 return false;
 
-            _compositor.BeginFrame();
+            // ① 记录遍：只收集绘制调用、不写基座位图，和上一帧比较得到「真正变化的区域」。
+            //    这样即使 RmlUi 因为 hover/动画标脏，只要画面没变就完全不光栅化、不上传。
+            _compositor.BeginRecordPass();
+            NativeMethods.wg_render(_ctx);
+            bool unchanged = _compositor.EndRecordPass(out SKRect dirty);
+
+            _lastRenderTime = UnityEngine.Time.unscaledTime;
+            if (_renderLinger > 0) _renderLinger--;
+
+            if (unchanged) return false;
+
+            // ② 渲染遍：只擦掉脏区域并重画与之相交的绘制调用（局部更新）。
+            bool partial = dirty.Width < _compositor.Width || dirty.Height < _compositor.Height;
+            _compositor.BeginFrame(partial, dirty);
             NativeMethods.wg_render(_ctx);     // 同步触发 DrawGeometry / CreateTexture / 图层回调
             _compositor.EndFrame();
 
-            UploadTexture();
-            if (_renderLinger > 0) _renderLinger--;
-            _lastRenderTime = UnityEngine.Time.unscaledTime;
+            UploadTexture(partial, dirty);
             return true;
         }
 
@@ -599,7 +639,7 @@ select selectbox option:hover {
             if (_renderLinger < linger) _renderLinger = linger;
         }
 
-        private void UploadTexture()
+        private void UploadTexture(bool partial, SKRect dirty)
         {
             int w = _compositor.Width, h = _compositor.Height;
             if (_texture == null || _texture.width != w || _texture.height != h)
@@ -612,16 +652,109 @@ select selectbox option:hover {
                     filterMode = FilterMode.Bilinear,
                     name = "CuRmlGUI"
                 };
+                partial = false;
             }
 
-            if (_uploadBuffer == null || _uploadBuffer.Length != _compositor.ByteSize)
-                _uploadBuffer = new byte[_compositor.ByteSize];
+            if (!partial || !UploadPartial(dirty))
+            {
+                if (_uploadBuffer == null || _uploadBuffer.Length != _compositor.ByteSize)
+                    _uploadBuffer = new byte[_compositor.ByteSize];
 
-            // 预乘 → 直通：否则 IMGUI 的 SrcAlpha 混合会把半透明效果（泛光/外阴影）平方掉。
-            _compositor.CopyPixelsStraight(_uploadBuffer);
-            _texture.LoadRawTextureData(_uploadBuffer);
-            _texture.Apply(false, false);
+                // 预乘 → 直通：否则 IMGUI 的 SrcAlpha 混合会把半透明效果（泛光/外阴影）平方掉。
+                _compositor.CopyPixelsStraight(_uploadBuffer);
+                _texture.LoadRawTextureData(_uploadBuffer);
+                _texture.Apply(false, false);
+            }
+
             _compositor.ClearDirty();
+        }
+
+        // ------------------------------------------------------------------ 局部纹理上传
+        //
+        // 只把脏区域送到 GPU：按 256×256 分块读回 → 写进同尺寸的暂存纹理 → GPU CopyTexture
+        // 到主纹理的对应位置。相比每帧 8MB 的整张上传，鼠标划过按钮/动画时只有几十 KB。
+
+        private const int StagingSize = 256;
+
+        private Texture2D _staging;
+        private byte[] _stagingBuffer;
+
+        private bool UploadPartial(SKRect dirty)
+        {
+            int w = _compositor.Width, h = _compositor.Height;
+            int x0 = Mathf.Clamp((int)Math.Floor(dirty.Left), 0, w);
+            int y0 = Mathf.Clamp((int)Math.Floor(dirty.Top), 0, h);
+            int x1 = Mathf.Clamp((int)Math.Ceiling(dirty.Right), 0, w);
+            int y1 = Mathf.Clamp((int)Math.Ceiling(dirty.Bottom), 0, h);
+            if (x1 <= x0 || y1 <= y0) return true;
+
+            if (!EnsureStaging()) return false;
+
+            try
+            {
+                for (int ty = y0; ty < y1; ty += StagingSize)
+                {
+                    int th = Math.Min(StagingSize, y1 - ty);
+                    for (int tx = x0; tx < x1; tx += StagingSize)
+                    {
+                        int tw = Math.Min(StagingSize, x1 - tx);
+
+                        _compositor.CopyPixelsStraight(_stagingBuffer, tx, ty, tw, th);
+                        _staging.LoadRawTextureData(_stagingBuffer);
+                        _staging.Apply(false, false);
+
+                        // 主纹理行序是 bottom-up（与合成器位图一致）。
+                        Graphics.CopyTexture(
+                            _staging, 0, 0, 0, 0, tw, th,
+                            _texture, 0, 0, tx, h - (ty + th));
+                    }
+                }
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[CuRmlGUI] 局部纹理上传不可用，回退整张上传: " + e.Message);
+                _partialUploadUnsupported = true;
+                return false;
+            }
+        }
+
+        private bool _partialUploadUnsupported;
+
+        private bool EnsureStaging()
+        {
+            if (_partialUploadUnsupported) return false;
+            if (_staging != null) return true;
+
+            try
+            {
+                _staging = new Texture2D(StagingSize, StagingSize, TextureFormat.RGBA32, false, false)
+                {
+                    wrapMode = TextureWrapMode.Clamp,
+                    filterMode = FilterMode.Point,
+                    name = "CuRmlGUI-Staging"
+                };
+                _stagingBuffer = new byte[StagingSize * StagingSize * 4];
+
+                // 探针：有些后端不支持区域拷贝，先拿一张 4×4 试一次（失败就直接走整张上传）。
+                var probe = new Texture2D(4, 4, TextureFormat.RGBA32, false, false);
+                try
+                {
+                    Graphics.CopyTexture(_staging, 0, 0, 0, 0, 4, 4, probe, 0, 0, 0, 0);
+                }
+                finally
+                {
+                    UnityEngine.Object.Destroy(probe);
+                }
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[CuRmlGUI] 区域纹理拷贝不可用，回退整张上传: " + e.Message);
+                _partialUploadUnsupported = true;
+                if (_staging != null) { UnityEngine.Object.Destroy(_staging); _staging = null; }
+                return false;
+            }
         }
 
         // ------------------------------------------------------------------ 输入（坐标：左上原点）
@@ -1001,6 +1134,11 @@ select selectbox option:hover {
             {
                 UnityEngine.Object.Destroy(_texture);
                 _texture = null;
+            }
+            if (_staging != null)
+            {
+                UnityEngine.Object.Destroy(_staging);
+                _staging = null;
             }
         }
     }

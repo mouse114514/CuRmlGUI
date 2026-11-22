@@ -68,6 +68,12 @@ namespace CuRmlGUI.Render
         /// <summary>是否可见（不可见时跳过抓屏、模糊与绘制）。</summary>
         public bool Visible { get; set; } = true;
 
+        /// <summary>
+        /// 呈现缩放（以屏幕中心为原点，1 = 原尺寸）。只影响绘制时的投影矩阵，
+        /// 不重算抓屏/高斯 —— 入场缩放动画可以每帧改它而几乎没有成本。
+        /// </summary>
+        public float PresentScale { get; set; } = 1f;
+
         /// <summary>是否可用（shader 缺失时会被禁用）。</summary>
         public bool IsAvailable => _material != null;
 
@@ -295,6 +301,9 @@ namespace CuRmlGUI.Render
 
             _material.SetTexture("_MainTex", _glass);
 
+            float s = PresentScale;
+            if (s <= 0.001f) return;
+
             bool prevSrgb = GL.sRGBWrite;
             GL.PushMatrix();
             try
@@ -302,7 +311,17 @@ namespace CuRmlGUI.Render
                 // 网格是自定义 GL 绘制，不会像 GUI.DrawTexture 那样自动处理 sRGB 写入。
                 // Linear 色彩空间下必须显式打开，否则线性值直接写进 sRGB 后备缓冲 → 整体变暗。
                 GL.sRGBWrite = true;
-                GL.LoadPixelMatrix(0, Screen.width, Screen.height, 0);
+                float sw = Screen.width, sh = Screen.height;
+                if (s < 0.999f)
+                {
+                    // 以屏幕中心缩放：把屏幕坐标映射到更小的区域（与 UI 纹理的 quad 完全一致）。
+                    float hw = sw * 0.5f * s, hh = sh * 0.5f * s;
+                    GL.LoadPixelMatrix(sw * 0.5f - hw, sw * 0.5f + hw, sh * 0.5f + hh, sh * 0.5f - hh);
+                }
+                else
+                {
+                    GL.LoadPixelMatrix(0, sw, sh, 0);
+                }
                 _material.SetPass(0);
                 foreach (var p in _panels)
                 {

@@ -29,7 +29,6 @@ namespace CuRmlGUI.UiSkin
 <head></head>
 <body>
   <div id=""pr"">
-    <div id=""bg""></div>
     <div id=""panel""></div>
     <div id=""ptext"">PAUSED</div>
     <button id=""left"" class=""pb""></button>
@@ -43,7 +42,8 @@ namespace CuRmlGUI.UiSkin
         internal const string Css = @"
 body { width: 100%; height: 100%; font-family: __FAMILY__; color: #ffffff; }
 #pr { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-#bg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.45); }
+/* 黑色遮罩不放在文档里：它由 PresentOnGui 在「玻璃之后、UI 之前」用一次 GPU 四边形绘制，
+   这样入场动画（淡入 + 整体缩放）完全不需要重绘文档，遮罩也不会被一起缩放。 */
 /* 面板：预设 .card 的光影（inset 边缘光 + 对角 sheen + 外投影），只改位置/尺寸/圆角与透明度 */
 #panel { position: absolute; left: 50%; top: 50%; width: 600px; height: 600px;
   margin-left: -300px; margin-top: -300px; border-radius: 300px;

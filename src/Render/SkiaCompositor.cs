@@ -134,6 +134,48 @@ namespace CuRmlGUI.Render
         private SKRect _scissor;
         private bool _dirty = true;
 
+        // ------------------------------------------------------------------ 局部更新
+        //
+        // 每帧渲染走两遍：
+        //   ① 记录遍（BeginRecordPass → wg_render）：只记录绘制调用，不写基座位图；
+        //      与上一帧的命令列表比较，得到「真正变化的像素区域」。
+        //   ② 渲染遍（BeginFrame(partial, dirty) → wg_render）：只把脏区域擦掉并重画
+        //      与之相交的绘制调用。
+        //
+        // 为什么记录遍也能安全地跑：box-shadow 的纹理是在**图层里**生成的，
+        // 因此「图层内」的绘制在记录遍里照常真实执行（否则缓存下来的阴影纹理会是空的）；
+        // 只有往**基座**上的绘制被跳过（基座内容由第②遍负责），
+        // 往基座的图层合成则会在记录遍里跳过（保守起见整帧重绘）。
+
+        /// <summary>一次绘制调用；Hash 覆盖顶点/索引/变换/裁剪状态，用来判定是否变化。</summary>
+        private struct DrawCmd
+        {
+            public ulong Geo, Tex;
+            public int Shader;
+            public float Tx, Ty;
+            public ulong Hash;
+            public float X0, Y0, X1, Y1;
+
+            public bool Same(DrawCmd o) =>
+                Geo == o.Geo && Tex == o.Tex && Shader == o.Shader &&
+                Tx == o.Tx && Ty == o.Ty && Hash == o.Hash;
+        }
+
+        private readonly List<DrawCmd> _prevCmds = new List<DrawCmd>();
+        private readonly List<DrawCmd> _curCmds = new List<DrawCmd>();
+        private bool _recordOnly;
+        private bool _compositeToBase;
+        private bool _forceFull = true;
+        private bool _partialFrame;
+        private bool _partialSaved;
+        private SKRect _partialRect;
+
+        /// <summary>上一帧渲染时实际使用的脏区域（诊断用）。</summary>
+        public SKRect LastDirtyRect { get; private set; }
+
+        /// <summary>上一帧是否只重绘了脏区域（诊断用）。</summary>
+        public bool LastFramePartial { get; private set; }
+
         // ---- 当前变换（对应官方后端的 `transform`：只作用于带几何句柄的绘制）----
         private SKMatrix _transform = SKMatrix.MakeIdentity();
 
@@ -155,6 +197,7 @@ namespace CuRmlGUI.Render
         // ---- 性能统计（诊断用；TakeStats 读取后清零）----
         private long _stDraw, _stComposite, _stMask, _stLayer, _stSnapshot, _stFilter;
         private int _cDraw, _cComposite, _cMask, _cLayer;
+        private int _cSkipped;
         private int _cSnapshotFull, _cSnapshotRegion;
         private long _statSnapshotArea, _statFilterArea;
         private int _cFilterPass;
@@ -167,16 +210,20 @@ namespace CuRmlGUI.Render
             long avgRegion = _cSnapshotRegion > 0 ? _statSnapshotArea / _cSnapshotRegion : 0;
             long avgFilter = _cFilterPass > 0 ? _statFilterArea / _cFilterPass : 0;
             string s = string.Format(
-                "draw {0:F2}ms x{1} | composite {2:F2}ms x{3} [snapshot {4:F2}, filter {5:F2}] | mask {6:F2}ms x{7} | layers {8:F2}ms x{9} | snapshots full {10} region {11} (avg {12}px, last {13}x{14}) | filter {15} pass avg {16}px last {17}x{18} | textures {19}",
+                "draw {0:F2}ms x{1} | composite {2:F2}ms x{3} [snapshot {4:F2}, filter {5:F2}] | mask {6:F2}ms x{7} | layers {8:F2}ms x{9} | snapshots full {10} region {11} (avg {12}px, last {13}x{14}) | filter {15} pass avg {16}px last {17}x{18} | partial {19} dirty {20}x{21} skipped {22} | textures {23}",
                 _stDraw * toMs, _cDraw,
                 _stComposite * toMs, _cComposite,
                 _stSnapshot * toMs, _stFilter * toMs,
                 _stMask * toMs, _cMask,
                 _stLayer * toMs, _cLayer,
                 _cSnapshotFull, _cSnapshotRegion, avgRegion, _lastRegionW, _lastRegionH,
-                _cFilterPass, avgFilter, _lastFilterW, _lastFilterH, _textures.Count);
+                _cFilterPass, avgFilter, _lastFilterW, _lastFilterH,
+                LastFramePartial ? "yes" : "no",
+                (int)LastDirtyRect.Width, (int)LastDirtyRect.Height, _cSkipped,
+                _textures.Count);
             _stDraw = _stComposite = _stMask = _stLayer = _stSnapshot = _stFilter = 0;
             _cDraw = _cComposite = _cMask = _cLayer = 0;
+            _cSkipped = 0;
             _cSnapshotFull = _cSnapshotRegion = 0;
             _statSnapshotArea = _statFilterArea = 0;
             _cFilterPass = 0;
@@ -228,6 +275,46 @@ namespace CuRmlGUI.Render
             {
                 using (var pixmap = _bitmap.PeekPixels())
                     pixmap.ReadPixels(info, handle.AddrOfPinnedObject(), Width * 4);
+            }
+            finally
+            {
+                handle.Free();
+            }
+        }
+
+        /// <summary>
+        /// 只把一块矩形（**逻辑坐标**，左上原点、top-down）拷成直通 alpha 的 RGBA 字节。
+        /// 目标缓冲行距为 <c>width*4</c>，行序与 <see cref="Pixels"/> 一致（bottom-up）。
+        /// </summary>
+        /// <param name="destination">目标缓冲，长度须 ≥ width*height*4。</param>
+        /// <param name="x">左边界（逻辑像素）。</param>
+        /// <param name="y">上边界（逻辑像素）。</param>
+        /// <param name="width">宽。</param>
+        /// <param name="height">高。</param>
+        public void CopyPixelsStraight(byte[] destination, int x, int y, int width, int height)
+        {
+            if (destination == null || width <= 0 || height <= 0) return;
+            if (destination.Length < width * height * 4) return;
+
+            x = Math.Max(0, Math.Min(x, Width));
+            y = Math.Max(0, Math.Min(y, Height));
+            width = Math.Min(width, Width - x);
+            height = Math.Min(height, Height - y);
+            if (width <= 0 || height <= 0) return;
+
+            _canvas.Flush();
+
+            int srcX = x;
+            // 位图是 bottom-up（flipY 通过画布变换实现），源行 = 高度 - (y + h)。
+            int srcY = _flipY ? Height - (y + height) : y;
+
+            var info = new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+            var handle = System.Runtime.InteropServices.GCHandle.Alloc(
+                destination, System.Runtime.InteropServices.GCHandleType.Pinned);
+            try
+            {
+                using (var pixmap = _bitmap.PeekPixels())
+                    pixmap.ReadPixels(info, handle.AddrOfPinnedObject(), width * 4, srcX, srcY);
             }
             finally
             {
@@ -319,6 +406,7 @@ namespace CuRmlGUI.Render
             _layerMap[0] = baseLayer;
 
             _dirty = true;
+            InvalidateCommands();
         }
 
         /// <summary>帧开始：清空为全透明并重置裁剪状态。</summary>
@@ -327,9 +415,41 @@ namespace CuRmlGUI.Render
         /// 若直接画进基座，会以降采样副本覆盖 Unity 自己的游戏渲染（双重绘制）。
         /// 见 <see cref="GetSnapshot"/>：合成 backdrop + 基座内容作为模糊输入。
         /// </remarks>
-        public void BeginFrame()
+        public void BeginFrame() => BeginFrame(false, default);
+
+        /// <summary>
+        /// 帧开始。<paramref name="partial"/> 为 true 时只把 <paramref name="dirty"/>
+        /// 区域擦成透明（其余像素保留上一帧的内容），并把后续绘制裁剪到该区域。
+        /// </summary>
+        public void BeginFrame(bool partial, SKRect dirty)
         {
-            _canvas.Clear(SKColors.Transparent);
+            LastFramePartial = partial;
+            LastDirtyRect = partial ? dirty : new SKRect(0, 0, Width, Height);
+            _partialFrame = partial;
+            _partialRect = dirty;
+
+            if (partial)
+            {
+                // 用 Src 混合的透明矩形擦除（受绘制矩阵与裁剪影响），而不是 Clear()
+                // —— Clear() 的行为在各 Skia 版本里对 clip 的处理不一致。
+                _canvas.Save();
+                if (!dirty.IsEmpty)
+                {
+                    using (var paint = new SKPaint
+                    {
+                        Color = SKColors.Transparent,
+                        BlendMode = SKBlendMode.Src,
+                        IsAntialias = false,
+                    })
+                        _canvas.DrawRect(dirty, paint);
+                }
+                _partialSaved = true;
+            }
+            else
+            {
+                _canvas.Clear(SKColors.Transparent);
+            }
+
             _scissorEnabled = false;
             _transform = SKMatrix.MakeIdentity();
             // 遮罩只在一帧内有效；RmlUi 会在需要时用 Set/SetInverse 重新建立。
@@ -344,9 +464,103 @@ namespace CuRmlGUI.Render
         public void EndFrame()
         {
             CurrentCanvas.Flush();
+            if (_partialSaved)
+            {
+                // 关掉 BeginFrame 里为脏区域加的裁剪。
+                _canvas.Restore();
+                _partialSaved = false;
+            }
+            _partialFrame = false;
         }
 
         public void ClearDirty() => _dirty = false;
+
+        // ------------------------------------------------------------------ 记录遍
+
+        /// <summary>开始记录遍：清空本帧命令列表，之后的 DrawGeometry 只记录、不写基座。</summary>
+        public void BeginRecordPass()
+        {
+            _curCmds.Clear();
+            _recordOnly = true;
+            _compositeToBase = false;
+            _partialFrame = false;
+            _dirty = true;
+        }
+
+        /// <summary>
+        /// 结束记录遍并与上一帧比较。
+        /// </summary>
+        /// <param name="dirty">需要重绘的区域（逻辑像素，左上原点）；返回 true 时无意义。</param>
+        /// <returns>true 表示与上一帧完全一致（不需要渲染遍，也不需要上传纹理）。</returns>
+        public bool EndRecordPass(out SKRect dirty)
+        {
+            _recordOnly = false;
+            dirty = default;
+
+            bool forceFull = _forceFull;
+            _forceFull = false;
+
+            int n0 = _curCmds.Count, n1 = _prevCmds.Count;
+            bool same = !forceFull && n0 == n1;
+            if (same)
+            {
+                for (int i = 0; i < n0; i++)
+                {
+                    if (!_curCmds[i].Same(_prevCmds[i])) { same = false; break; }
+                }
+            }
+
+            if (!same)
+            {
+                float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+                bool any = false;
+
+                // 纹理内容/尺寸变了（句柄不变）时几何完全一样、比较不出来，必须整帧重绘。
+                if (!_compositeToBase && !forceFull)
+                {
+                    // 只有中间一段不同时，重绘范围就可以收缩到这一段。
+                    int from = 0, to = Math.Max(n0, n1) - 1;
+                    while (from < n0 && from < n1 && _curCmds[from].Same(_prevCmds[from])) from++;
+                    while (to >= from && to < n0 && to < n1 && _curCmds[to].Same(_prevCmds[to])) to--;
+
+                    for (int i = from; i <= to; i++)
+                    {
+                        if (i < n0) { var c = _curCmds[i]; if (c.X1 >= c.X0) { any = true; x0 = Math.Min(x0, c.X0); y0 = Math.Min(y0, c.Y0); x1 = Math.Max(x1, c.X1); y1 = Math.Max(y1, c.Y1); } }
+                        if (i < n1) { var c = _prevCmds[i]; if (c.X1 >= c.X0) { any = true; x0 = Math.Min(x0, c.X0); y0 = Math.Min(y0, c.Y0); x1 = Math.Max(x1, c.X1); y1 = Math.Max(y1, c.Y1); } }
+                    }
+                }
+
+                if (!any)
+                {
+                    dirty = new SKRect(0, 0, Width, Height);
+                }
+                else
+                {
+                    // 抗锯齿会溢出几何边界 1px，再留 1px 余量。
+                    const float Pad = 2f;
+                    x0 = Math.Max(0f, (float)Math.Floor(x0 - Pad));
+                    y0 = Math.Max(0f, (float)Math.Floor(y0 - Pad));
+                    x1 = Math.Min(Width, (float)Math.Ceiling(x1 + Pad));
+                    y1 = Math.Min(Height, (float)Math.Ceiling(y1 + Pad));
+                    dirty = new SKRect(x0, y0, x1, y1);
+
+                    // 脏区域太大时不值得走局部路径（上传分块 + 逐块 GPU 拷贝反而更慢）。
+                    if (dirty.Width * dirty.Height > Width * Height * 0.65f)
+                        dirty = new SKRect(0, 0, Width, Height);
+                }
+            }
+
+            _prevCmds.Clear();
+            _prevCmds.AddRange(_curCmds);
+            return same;
+        }
+
+        /// <summary>命令缓存失效（纹理内容变化、尺寸变化）——下一帧整帧重绘。</summary>
+        public void InvalidateCommands()
+        {
+            _prevCmds.Clear();
+            _forceFull = true;
+        }
 
         // ------------------------------------------------------------------ backdrop
 
@@ -437,6 +651,7 @@ namespace CuRmlGUI.Render
             _textures[id] = image;
             InvalidateTextureShader(id);
             InvalidateGeometryTexture(id);
+            InvalidateCommands();
             return id;
         }
 
@@ -454,12 +669,14 @@ namespace CuRmlGUI.Render
             _textures[id] = image;
             InvalidateTextureShader(id);
             InvalidateGeometryTexture(id);
+            InvalidateCommands();
         }
 
         public void DestroyTexture(ulong id)
         {
             InvalidateTextureShader(id);
             InvalidateGeometryTexture(id);
+            InvalidateCommands();
             if (_textures.TryGetValue(id, out var img))
             {
                 img.Dispose();
@@ -728,15 +945,123 @@ namespace CuRmlGUI.Render
             DrawVertexData(0, vertices, vertexCount, indices, indexCount, texture, gradient, translateX, translateY);
         }
 
+        /// <summary>顶点（含平移与当前变换）映射到逻辑坐标包围盒。</summary>
+        private unsafe void ComputeBounds(IntPtr vertices, int vertexCount, float tx, float ty,
+            out float x0, out float y0, out float x1, out float y1)
+        {
+            var vp = (WgVertex*)vertices;
+            x0 = y0 = float.MaxValue;
+            x1 = y1 = float.MinValue;
+            if (vertexCount <= 0) { x0 = y0 = x1 = y1 = 0f; return; }
+
+            bool identity = _transform.IsIdentity;
+            for (int i = 0; i < vertexCount; i++)
+            {
+                float px = vp[i].X + tx, py = vp[i].Y + ty;
+                float dx, dy;
+                if (identity) { dx = px; dy = py; }
+                else
+                {
+                    dx = _transform.ScaleX * px + _transform.SkewX * py + _transform.TransX;
+                    dy = _transform.SkewY * px + _transform.ScaleY * py + _transform.TransY;
+                }
+                if (dx < x0) x0 = dx;
+                if (dy < y0) y0 = dy;
+                if (dx > x1) x1 = dx;
+                if (dy > y1) y1 = dy;
+            }
+        }
+
+        private static bool Overlaps(SKRect r, float x0, float y0, float x1, float y1)
+            => x1 >= r.Left && x0 <= r.Right && y1 >= r.Top && y0 <= r.Bottom;
+
+        private static unsafe ulong HashBytes(ulong h, byte* p, int len)
+        {
+            for (int i = 0; i < len; i++)
+            {
+                h ^= p[i];
+                h *= 1099511628211UL;
+            }
+            return h;
+        }
+
+        private static ulong HashFloat(ulong h, float v)
+        {
+            uint bits = (uint)BitConverter.ToInt32(BitConverter.GetBytes(v), 0);
+            h ^= bits;
+            h *= 1099511628211UL;
+            return h;
+        }
+
+        /// <summary>把裁剪路径的点序列并入哈希（路径每帧重建，但同样的形状给出同样的点）。</summary>
+        private static ulong HashPath(ulong h, SKPath path)
+        {
+            SKPoint[] pts = path.Points;
+            h = HashFloat(h, pts?.Length ?? 0);
+            if (pts != null)
+            {
+                for (int i = 0; i < pts.Length; i++)
+                {
+                    h = HashFloat(h, pts[i].X);
+                    h = HashFloat(h, pts[i].Y);
+                }
+            }
+            return h;
+        }
+
+        private unsafe void RecordCmd(
+            ulong geometry, ulong texture, int shader, float tx, float ty,
+            IntPtr vertices, int vertexCount, IntPtr indices, int indexCount,
+            float x0, float y0, float x1, float y1)
+        {
+            ulong h = 14695981039346656037UL;
+            h = HashBytes(h, (byte*)vertices, vertexCount * 20);   // WG_Vertex = 5 × 4 字节
+            if (indexCount > 0 && indices != IntPtr.Zero)
+                h = HashBytes(h, (byte*)indices, indexCount * 4);
+
+            // 变换与裁剪状态也影响最终像素，必须参与比较。
+            h = HashFloat(h, _transform.ScaleX); h = HashFloat(h, _transform.SkewX); h = HashFloat(h, _transform.TransX);
+            h = HashFloat(h, _transform.SkewY); h = HashFloat(h, _transform.ScaleY); h = HashFloat(h, _transform.TransY);
+            h = HashFloat(h, _scissorEnabled ? _scissor.Left : -1f); h = HashFloat(h, _scissorEnabled ? _scissor.Top : -1f);
+            h = HashFloat(h, _scissorEnabled ? _scissor.Right : -1f); h = HashFloat(h, _scissorEnabled ? _scissor.Bottom : -1f);
+            h = HashFloat(h, _clipMaskEnabled ? 1f : 0f);
+            // 裁剪遮罩每帧都会被重新栅格化（同一个 `Set` 会给出同样的路径点），
+            // 所以用**路径本身**而不是计数器：计数器每帧递增，会让所有绘制都被判定为“变了”。
+            if (_clipMaskPath != null) h = HashPath(h, _clipMaskPath);
+
+            _curCmds.Add(new DrawCmd
+            {
+                Geo = geometry, Tex = texture, Shader = shader,
+                Tx = tx, Ty = ty, Hash = h,
+                X0 = x0, Y0 = y0, X1 = x1, Y1 = y1,
+            });
+        }
+
         private unsafe void DrawVertexData(
             ulong geometry,
             IntPtr vertices, int vertexCount,
             IntPtr indices, int indexCount,
             ulong texture, SKShader gradientShader,
             float translateX, float translateY)
-        {
-            if (vertexCount <= 0) return;
+        {            if (vertexCount <= 0) return;
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+
+            // 几何在「逻辑坐标」下的包围盒（已含平移与当前变换）。
+            ComputeBounds(vertices, vertexCount, translateX, translateY, out float bx0, out float by0, out float bx1, out float by1);
+
+            if (_recordOnly)
+            {
+                RecordCmd(geometry, texture, gradientShader != null ? 1 : 0, translateX, translateY,
+                    vertices, vertexCount, indices, indexCount, bx0, by0, bx1, by1);
+                // 基座上的绘制不在记录遍里画（由渲染遍负责）；
+                // 图层内的绘制必须真实执行 —— 阴影/滤镜纹理由图层内容生成，跳过会缓存成空纹理。
+                if (_layerStack.Count <= 1) return;
+            }
+            else if (_partialFrame && !Overlaps(_partialRect, bx0, by0, bx1, by1))
+            {
+                _cSkipped++;
+                return;
+            }
 
             SKImage texImage = null;
             bool hasTex = gradientShader == null && texture != 0 && _textures.TryGetValue(texture, out texImage);
@@ -799,6 +1124,7 @@ namespace CuRmlGUI.Render
 
                 var canvas = CurrentCanvas;
                 canvas.Save();
+                if (_partialFrame) canvas.ClipRect(_partialRect, SKClipOperation.Intersect, false);
                 if (_scissorEnabled) canvas.ClipRect(_scissor, SKClipOperation.Intersect, false);
                 // 遮罩层建立在「窗口坐标系」（不受 transform 影响），因为遮罩位图本身就是
                 // 窗口坐标。transform 只包住几何绘制。
@@ -941,6 +1267,14 @@ namespace CuRmlGUI.Render
             var dst = GetLayer(destination);
             if (src == null || dst == null) return;
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+
+            if (_recordOnly && destination == 0)
+            {
+                // 记录遍不写基座（基座内容交给渲染遍）；保守起见把整帧标记为脏。
+                _compositeToBase = true;
+                _dirty = true;
+                return;
+            }
 
             float dx = 0, dy = 0;
             // 伪模糊：跳过 backdrop 链上的 blur（source==基座 即 backdrop 所在图层）。
