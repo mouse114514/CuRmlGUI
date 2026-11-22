@@ -47,11 +47,8 @@ namespace CuRmlGUI.UiSkin
         private float _appliedProgress = -1f;
         private bool _loggedOnce;
         private readonly Slot[] _slots = new Slot[3];       // 0=左 1=中 2=右
-        private readonly string[] _tipCache = new string[6];
 
         private static readonly string[] SlotIds = { "left", "middle", "right" };
-        private static readonly string[] TipNameIds = { "nLeft", "nMiddle", "nRight" };
-        private static readonly string[] TipDescIds = { "dLeft", "dMiddle", "dRight" };
 
         private void Update()
         {
@@ -228,7 +225,9 @@ namespace CuRmlGUI.UiSkin
 
             // 重建后文本/几何都要重新灌一遍。
             _lastText = "";
-            for (int i = 0; i < _tipCache.Length; i++) _tipCache[i] = null;
+            _tipNameCache = null;
+            _tipDescCache = null;
+            _tipOpacity = -1f;
             _appliedProgress = -1f;
         }
 
@@ -263,12 +262,19 @@ namespace CuRmlGUI.UiSkin
             if (Mathf.Abs(p - _appliedProgress) < 0.001f) return;
             _appliedProgress = p;
 
+            bool animating = p < 0.999f;
+
+            // 动画期间：磨砂降档（降采样 + 隔帧重烘）+ 限制帧率，避免逐帧重算拖慢。
+            if (_view.GpuGlass != null) _view.GpuGlass.FastMode = animating;
+            float fps = animating ? 15f : 20f;
+            if (!Mathf.Approximately(_view.MaxRenderFps, fps)) _view.MaxRenderFps = fps;
+
             _view.SetElementProperty("bg", "background-color",
                 "rgba(0,0,0," + F(InOutCubic(p) * 0.35f) + ")");
 
-            float panelScale = OutCubic(p);
-            SetCircle("panel", 0f, 0f, 600f, panelScale);
-            _view.SetElementProperty("ptext", "font-size", F(Mathf.Max(1f, 22f * panelScale)) + "px");
+            float panelScale = Mathf.Max(0.001f, OutCubic(p));
+            SetTransform("panel", panelScale, 0f, 0f);
+            SetTransform("ptext", panelScale, 0f, 0f);
 
             for (int slot = 0; slot < 3; slot++)
             {
@@ -277,23 +283,24 @@ namespace CuRmlGUI.UiSkin
 
                 // 原版按 buttons 列表顺序递增 0.1 的延迟。
                 float q = Mathf.Clamp01(p + s.ListIndex * 0.1f);
-                float scale = InOutQuint(q);
+                float scale = Mathf.Max(0.001f, InOutQuint(q));
                 float fx = 0.5f + OutCubic(q) * 0.5f;
                 float fy = 0.5f + InOutCubic(q) * 0.5f;
 
-                SetCircle(SlotIds[slot], s.BaseX * fx, -s.BaseY * fy, 120f, scale);
+                SetTransform(SlotIds[slot], scale, s.BaseX * (fx - 1f), -s.BaseY * (fy - 1f));
             }
         }
 
-        /// <summary>以「中心点 + 直径」定位一个圆（改宽高/圆角/外边距，让 GPU 磨砂跟着缩放）。</summary>
-        private void SetCircle(string id, float centerX, float centerY, float baseSize, float scale)
+        /// <summary>
+        /// 同时给 CSS（transform）和 GPU 磨砂网格设置同一个缩放/平移，
+        /// 两边必须完全一致，否则会出现「错位的圆」。
+        /// </summary>
+        private void SetTransform(string id, float scale, float dx, float dy)
         {
-            float size = Mathf.Max(1f, baseSize * Mathf.Max(0.001f, scale));
-            _view.SetElementProperty(id, "width", F(size) + "px");
-            _view.SetElementProperty(id, "height", F(size) + "px");
-            _view.SetElementProperty(id, "border-radius", F(size * 0.5f) + "px");
-            _view.SetElementProperty(id, "margin-left", F(centerX - size * 0.5f) + "px");
-            _view.SetElementProperty(id, "margin-top", F(centerY - size * 0.5f) + "px");
+            _view.SetElementProperty(id, "transform",
+                "translate(" + F(dx) + "px," + F(dy) + "px) scale(" + F(scale) + ")");
+            if (_view.GpuGlass != null)
+                _view.GpuGlass.SetElementTransform(id, scale, dx * _view.DpiScale, dy * _view.DpiScale);
         }
 
         private static string F(float v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
@@ -357,25 +364,62 @@ namespace CuRmlGUI.UiSkin
                 // 每帧重新读：TryQuit/ResetQuitPressed 会改写这两个字段。
                 var tip = s.Rect != null ? s.Rect.GetComponent<global::UITooltip>() : null;
                 if (tip != null) { s.TipName = tip.tipName; s.TipDesc = tip.tipDesc; }
-
-                SetTipText(i, s.TipName, s.TipDesc);
             }
+
+            // 命中测试：鼠标在哪个按钮矩形内（元素盒是 dp，鼠标是像素）
+            int hover = -1;
+            var mp = Input.mousePosition;
+            float mx = mp.x;
+            float my = Screen.height - mp.y;
+            float dpi = _view.DpiScale;
+            for (int i = 0; i < 3; i++)
+            {
+                if (!_view.GetElementRect(SlotIds[i], out var r)) continue;
+                if (mx >= r.x * dpi && mx <= (r.x + r.width) * dpi &&
+                    my >= r.y * dpi && my <= (r.y + r.height) * dpi) { hover = i; break; }
+            }
+
+            if (hover < 0)
+            {
+                SetTipOpacity(0f);
+                return;
+            }
+
+            var slot = _slots[hover];
+            SetTipText(slot != null ? slot.TipName : "", slot != null ? slot.TipDesc : "");
+
+            // 跟随鼠标，右下偏移，钳制在窗口内（否则会跑出屏幕被裁掉）
+            const float tipW = 250f, tipH = 66f;
+            float left = Mathf.Clamp(mx / dpi + 18f, 4f, Mathf.Max(4f, _w / dpi - tipW - 4f));
+            float top = Mathf.Clamp(my / dpi + 18f, 4f, Mathf.Max(4f, _h / dpi - tipH - 4f));
+            _view.SetElementProperty("tip", "left", F(left) + "px");
+            _view.SetElementProperty("tip", "top", F(top) + "px");
+            SetTipOpacity(1f);
         }
 
-        private void SetTipText(int slot, string name, string desc)
+        private float _tipOpacity = -1f;
+        private string _tipNameCache, _tipDescCache;
+
+        private void SetTipOpacity(float a)
         {
-            int k = slot * 2;
+            if (Mathf.Abs(_tipOpacity - a) < 0.01f) return;
+            _tipOpacity = a;
+            _view.SetElementProperty("tip", "opacity", F(a));
+        }
+
+        private void SetTipText(string name, string desc)
+        {
             name = name ?? "";
             desc = desc ?? "";
-            if (_tipCache[k] != name)
+            if (_tipNameCache != name)
             {
-                _tipCache[k] = name;
-                _view.SetElementText(TipNameIds[slot], name);
+                _tipNameCache = name;
+                _view.SetElementText("tipName", name);
             }
-            if (_tipCache[k + 1] != desc)
+            if (_tipDescCache != desc)
             {
-                _tipCache[k + 1] = desc;
-                _view.SetElementText(TipDescIds[slot], desc);
+                _tipDescCache = desc;
+                _view.SetElementText("tipDesc", desc);
             }
         }
 

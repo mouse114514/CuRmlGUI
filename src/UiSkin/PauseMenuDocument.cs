@@ -36,7 +36,7 @@ namespace CuRmlGUI.UiSkin
     <button id=""middle"" class=""lg-button pb""></button>
     <div id=""tipMiddle"" class=""tip""><div id=""nMiddle"" class=""tipn""></div><div id=""dMiddle"" class=""tipd""></div></div>
     <button id=""right"" class=""lg-button pb""></button>
-    <div id=""tipRight"" class=""tip""><div id=""nRight"" class=""tipn""></div><div id=""dRight"" class=""tipd""></div></div>
+    <div id=""tip""><div id=""tipName"" class=""tipn""></div><div id=""tipDesc"" class=""tipd""></div></div>
   </div>
 </body>
 </rml>";
@@ -67,15 +67,13 @@ body { width: 100%; height: 100%; font-family: __FAMILY__; color: #ffffff; }
 #left   { left: 50%; top: 50%; margin-left: -300px; margin-top: 289px; decorator: image(__ICON_LEFT__ contain); }
 #middle { left: 50%; top: 50%; margin-left: -60px;  margin-top: 361px; decorator: image(__ICON_MIDDLE__ contain); }
 #right  { left: 50%; top: 50%; margin-left: 180px;  margin-top: 289px; decorator: image(__ICON_RIGHT__ contain); }
-/* 原版 tooltip：悬停显示在按钮上方（放下面会被屏幕底边裁掉） */
-.tip { position: absolute; display: none; width: 250px; padding: 10px 12px; border-radius: 12px;
-  background-color: rgba(10,12,18,0.94);
+/* 原版 tooltip：跟随鼠标显示，超出屏幕自动收进去（用透明度淡入淡出） */
+#tip { position: absolute; left: 0; top: 0; width: 250px; padding: 10px 12px; border-radius: 12px;
+  background-color: rgba(10,12,18,0.94); opacity: 0; pointer-events: none;
+  transition: opacity 0.12s;
   box-shadow: 0 6px 18px 4px rgba(0,0,0,0.55); }
 .tipn { font-size: 16px; font-weight: bold; color: #ffffff; }
 .tipd { margin-top: 4px; font-size: 14px; color: rgba(255,255,255,0.75); }
-#left:hover + #tipLeft     { display: block; left: 50%; top: 50%; margin-left: -360px; margin-top: 150px; }
-#middle:hover + #tipMiddle { display: block; left: 50%; top: 50%; margin-left: -125px; margin-top: 222px; }
-#right:hover + #tipRight   { display: block; left: 50%; top: 50%; margin-left: 110px;  margin-top: 150px; }
 ";
     }
 }

@@ -53,7 +53,24 @@
 
 ### 1.8 离屏 render-test 的 `box-shadow` 纹理尺寸超过窗口会被裁剪
 - 日志会报 `desired box-shadow texture dimensions (220,220) larger than window region (220,180)`。
-- 变通：测试窗口要留足空间（本例 H 从 180 加到 300）。
+- **这不只是"可能被裁"**：`RenderManager` 会把 scissor 裁成非正方形（如 1130×1080），
+  而 RmlUi 仍按 `<texture_dimensions>`（1130×1130）采样 → 面板/泛光被**纵向压扁成椭圆**。
+- 修法：`SaveLayerAsTexture` 输出时补成正方形（内容贴左上，屏外部分本来不可见）。
+- 变通（测试侧）：测试窗口也要留足空间。
+
+### 1.9 `transition` 不接受 `ease` 关键字
+- 现代写法：`transition: opacity 0.12s ease;`
+- RmlUi：`transition: <property> <duration> [<delay>]`，带 `ease` 会报 syntax error；
+  整段样式解析失败会连带丢掉后面的规则（现象：图标突然变白方块）。用 `transition: opacity 0.12s;`。
+
+### 1.10 元素盒是 dp，鼠标/屏幕是 px
+- `wg_get_element_box` 返回 RmlUi 布局单位（dp）；磨砂网格、命中测试都要 `× dpiScale`。
+- 用 `Screen.width / 位图宽度` 缩放只在 dpi=1 时成立，否则磨砂圆与 CSS 圆尺寸不一致 → 「错位的圆」。
+
+### 1.11 动效不要靠改 width/height/margin 逐帧驱动
+- 布局每变一次，box-shadow 的 1130×1130 模糊纹理就重算一次，一秒几十次 → 直接卡死。
+- 用 `transform: translate() scale()`（只变矩阵，不触发布局/阴影），并让 GPU 磨砂网格用同一份变换
+  （`GpuGlassLayer.SetElementTransform`），否则磨砂会脱节；动画期间可开 `FastMode`（降采样 + 隔帧重烘）。
 
 ---
 

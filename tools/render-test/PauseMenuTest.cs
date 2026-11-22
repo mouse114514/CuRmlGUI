@@ -41,7 +41,7 @@ namespace CuRmlGUI.RenderTest
             // 黄金图。
             Render(rml, css, fontPath, "pause-golden.png", flipY: flip);
 
-            using (var composed = Render(rml, css, fontPath, null, flipY: flip))
+            using (var composed = Render(rml, css, fontPath, "pause-check.png", flipY: flip))
             {
                 failures += CheckIcon(composed, "return 图标(左)", BtnReturnX, BtnReturnY);
                 failures += CheckIcon(composed, "suicide 图标(下)", BtnSuicideX, BtnSuicideY);

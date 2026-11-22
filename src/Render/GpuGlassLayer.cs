@@ -51,6 +51,7 @@ namespace CuRmlGUI.Render
         private RenderTexture[] _taps8, _red4, _red2;
         private int _w, _h;
         private bool _captured, _ready;
+        private int _fastTick;
 
         /// <summary>圆角半径（屏幕像素）。</summary>
         public int CornerRadius { get; set; } = 30;
@@ -131,6 +132,21 @@ namespace CuRmlGUI.Render
         /// <param name="source">元素矩形解析器。</param>
         /// <param name="scaleX">视图像素 → 屏幕像素的横向比例。</param>
         /// <param name="scaleY">视图像素 → 屏幕像素的纵向比例。</param>
+        public bool FastMode { get; set; }
+
+        public void SetElementTransform(string id, float scale, float translateX, float translateY)
+        {
+            if (string.IsNullOrEmpty(id)) return;
+            if (scale <= 0f) scale = 0.001f;
+            _animScales[id] = scale;
+            _animTranslates[id] = new Vector2(translateX, translateY);
+        }
+
+        public void ClearElementTransforms() => _animScales.Clear();
+
+        private readonly Dictionary<string, float> _animScales = new Dictionary<string, float>();
+        private readonly Dictionary<string, Vector2> _animTranslates = new Dictionary<string, Vector2>();
+
         public void UpdateLayout(IGlassRectSource source, float scaleX, float scaleY)
         {
             if (!Visible || source == null || !IsAvailable) return;
@@ -144,6 +160,15 @@ namespace CuRmlGUI.Render
                 if (!source.TryGetElementRect(p.Id, out Rect r)) continue;
 
                 var rect = new Rect(r.x * scaleX, r.y * scaleY, r.width * scaleX, r.height * scaleY);
+
+                if (_animScales.TryGetValue(p.Id, out float animScale))
+                {
+                    float cx = rect.x + rect.width * 0.5f, cy = rect.y + rect.height * 0.5f;
+                    float w = rect.width * animScale, h = rect.height * animScale;
+                    Vector2 t = _animTranslates.TryGetValue(p.Id, out var tv) ? tv : Vector2.zero;
+                    rect = new Rect(cx - w * 0.5f + t.x, cy - h * 0.5f + t.y, w, h);
+                }
+
                 if (rect.width <= 0f || rect.height <= 0f) continue;
                 if (p.Matches(rect, sw, sh, CornerRadius, RefractionPixels)) continue;
 
@@ -179,18 +204,33 @@ namespace CuRmlGUI.Render
             var prev = RenderTexture.active;
             try
             {
-                Graphics.Blit(_screen, _half);
-                Graphics.Blit(_half, _quarter);
-                Graphics.Blit(_quarter, _eighth);
+                if (FastMode)
+                {
+                    if (++_fastTick % 2 == 0) return;
+                    Graphics.Blit(_screen, _eighth);
+                }
+                else
+                {
+                    Graphics.Blit(_screen, _half);
+                    Graphics.Blit(_half, _quarter);
+                    Graphics.Blit(_quarter, _eighth);
+                }
 
                 // 水平 8 tap → _h8；垂直 8 tap → _v8。
                 BlurAxis(_eighth, _h8, true);
                 BlurAxis(_h8, _v8, false);
 
                 // 逐级双线性放大（每级 2×，避免一次性 8× 放大的棱角）。
-                Graphics.Blit(_v8, _quarter);
-                Graphics.Blit(_quarter, _half);
-                Graphics.Blit(_half, _glass);
+                if (FastMode)
+                {
+                    Graphics.Blit(_v8, _glass);
+                }
+                else
+                {
+                    Graphics.Blit(_v8, _quarter);
+                    Graphics.Blit(_quarter, _half);
+                    Graphics.Blit(_half, _glass);
+                }
                 _ready = true;
             }
             finally

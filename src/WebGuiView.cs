@@ -26,6 +26,7 @@ namespace CuRmlGUI
         private readonly SkiaCompositor _compositor;
         private Texture2D _texture;
         private byte[] _uploadBuffer;
+        private float _dpiScale = 1f;
         private bool _disposed;
 
         // GPU 液态玻璃层（推荐的默认玻璃档位）。null = 未启用。
@@ -93,6 +94,8 @@ namespace CuRmlGUI
         /// <summary>元素事件（点击/悬停/焦点/change 等）。参数：(eventType, elementId)。</summary>
         public event Action<string, string> ElementEvent;
 
+        public float DpiScale => _dpiScale > 0f ? _dpiScale : 1f;
+
         public int Width => _compositor.Width;
         public int Height => _compositor.Height;
 
@@ -149,6 +152,7 @@ namespace CuRmlGUI
             _releaseShaderFn = OnReleaseShader;
 
             _ctx = NativeMethods.wg_context_create(width, height, dpiScale <= 0f ? 1f : dpiScale);
+            _dpiScale = dpiScale <= 0f ? 1f : dpiScale;
             if (_ctx == IntPtr.Zero)
                 throw new InvalidOperationException("wg_context_create failed (see native log).");
 
@@ -364,6 +368,7 @@ select selectbox option:hover {
             ThrowIfDisposed();
             _compositor.Resize(width, height);
             NativeMethods.wg_set_size(_ctx, width, height, dpiScale <= 0f ? 1f : dpiScale);
+            _dpiScale = dpiScale <= 0f ? 1f : dpiScale;
             RequestRender();
         }
 
@@ -465,8 +470,10 @@ select selectbox option:hover {
             try
             {
                 // RmlUi 的元素盒已经是像素；只有当视图尺寸不等于屏幕尺寸时才需要换算。
-                float sx = (float)UnityEngine.Screen.width / Mathf.Max(1, Width);
-                float sy = (float)UnityEngine.Screen.height / Mathf.Max(1, Height);
+                // 元素盒是 dp（RmlUi 布局单位），磨砂网格要的是屏幕像素：px = dp * dpiScale。
+                // 用 Screen.width / Width 只在 dpi=1 时才对，否则磨砂圆会比 CSS 圆小一圈（看起来错位）。
+                float sx = _dpiScale > 0f ? _dpiScale : 1f;
+                float sy = sx;
                 _glass.UpdateLayout(this, sx, sy);
                 _glass.Blur();
             }
