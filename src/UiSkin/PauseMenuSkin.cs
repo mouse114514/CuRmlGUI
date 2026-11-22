@@ -128,10 +128,15 @@ namespace CuRmlGUI.UiSkin
         private const string Css = @"
 body { width: 100%; height: 100%; font-family: __FAMILY__; color: #ffffff; background-color: rgba(0,0,0,0.35); }
 #pr { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-#panel { position: absolute; left: 50%; top: 50%; width: 600px; height: 600px; margin-left: -300px; margin-top: -300px; }
+#panel { position: absolute; left: 50%; top: 50%; width: 600px; height: 600px; margin-left: -300px; margin-top: -300px;
+  border-radius: 50%; background-color: rgba(255,255,255,0.08);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,0.45), inset 0 -2px 4px rgba(0,0,0,0.25); }
 #ptext { position: absolute; left: 50%; top: 50%; width: 555.72px; height: 197.04px; margin-left: -277.86px; margin-top: -98.52px;
-  min-height: 60px; text-align: center; vertical-align: middle; font-size: 22px; color: #ffffff; }
-.pb { position: absolute; width: 120px; height: 120px; }
+  min-height: 60px; text-align: center; font-size: 22px; color: #ffffff; }
+.pb { position: absolute; width: 120px; height: 120px; border-radius: 50%;
+  background-color: rgba(255,255,255,0.12);
+  border-width: 1px; border-color: rgba(255,255,255,0.35);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,0.45), inset 0 -2px 3px rgba(0,0,0,0.20); }
 #return  { left: 50%; top: 50%; margin-left: -300px;  margin-top: 289px; }
 #suicide { left: 50%; top: 50%; margin-left: -60px;   margin-top: 361px; }
 #settings{ left: 50%; top: 50%; margin-left: 180px;   margin-top: 289px; }
