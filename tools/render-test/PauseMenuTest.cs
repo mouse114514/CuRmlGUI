@@ -33,9 +33,10 @@ namespace CuRmlGUI.RenderTest
             int failures = 0;
             Console.WriteLine($"\n=== PauseMenuTest (flip={flip}) ===");
 
-            string iconDir = @"D:\BepInEx\CuRmlGUI\assets\icons".Replace("\\", "/");
+            // 与游戏一致的路径：把内嵌图标按源名注册，文档里只写 icon:xxx（不读文件、不解码）。
+            RegisterIcons();
             string rml, css;
-            PauseMenuDocument.Build(iconDir, family ?? "", out rml, out css);
+            PauseMenuDocument.Build("icon:return", "icon:suicide", "icon:settings", family ?? "", out rml, out css);
 
             // 黄金图。
             Render(rml, css, fontPath, "pause-golden.png");
@@ -48,6 +49,10 @@ namespace CuRmlGUI.RenderTest
 
                 failures += CheckGlow(composed, "面板左侧泛光", PanelCx - 300 - 40, PanelCy, 60, 100);
                 failures += CheckGlow(composed, "按钮外侧泛光", BtnSettingsX + 120 + 24, BtnSettingsY + 60, 60, 100);
+
+                failures += CheckNoEdgeRing(composed, "return 无白描边", BtnReturnX, BtnReturnY);
+                failures += CheckNoEdgeRing(composed, "suicide 无白描边", BtnSuicideX, BtnSuicideY);
+                failures += CheckNoEdgeRing(composed, "settings 无白描边", BtnSettingsX, BtnSettingsY);
             }
 
             // 回归：故意的「不给几何释放回调」，句柄复用也不能画出旧顶点（白方块）。
@@ -61,6 +66,22 @@ namespace CuRmlGUI.RenderTest
 
             Console.WriteLine(failures == 0 ? "  ALL PAUSE CHECKS PASSED" : $"  {failures} PAUSE CHECK(S) FAILED");
             return failures;
+        }
+
+        /// <summary>把图标注册进离屏宿主（读 assets/icons/*.rgba，和插件里嵌入的是同一批字节）。</summary>
+        private static void RegisterIcons()
+        {
+            string dir = @"D:\BepInEx\CuRmlGUI\assets\icons";
+            foreach (string name in new[] { "return", "suicide", "settings", "exit" })
+            {
+                string path = Path.Combine(dir, name + ".rgba");
+                if (!File.Exists(path))
+                {
+                    Console.WriteLine("  [WARN] missing icon: " + path);
+                    continue;
+                }
+                ControlsTest.RegisterTexture("icon:" + name, File.ReadAllBytes(path), 120, 120);
+            }
         }
 
         /// <summary>渲染 + 叠深色底 + 存 PNG（pngName 为空则不存）。</summary>
@@ -101,8 +122,27 @@ namespace CuRmlGUI.RenderTest
                     var c = bmp.GetPixel(i, j);
                     if (c.Red > 200 && c.Green > 200 && c.Blue > 200) hits++;
                 }
-            bool pass = hits > 100;
+            bool pass = hits > 200 && hits < 8000;   // 全白方块=14400，必须排除
             Console.WriteLine($"  [{(pass ? "PASS" : "FAIL")}] {name} 白色像素={hits}");
+            return pass ? 0 : 1;
+        }
+
+        /// <summary>按钮边缘（半径 52..61）不应有白色描边：既不能有原版白圈，也不能有 CSS 边线。</summary>
+        private static int CheckNoEdgeRing(SKBitmap bmp, string name, int x, int y)
+        {
+            int cx = x + 60, cy = y + 60;
+            int hits = 0;
+            for (int j = cy - 62; j <= cy + 62; j++)
+                for (int i = cx - 62; i <= cx + 62; i++)
+                {
+                    double dx = i - cx, dy = j - cy;
+                    double r2 = dx * dx + dy * dy;
+                    if (r2 < 52 * 52 || r2 > 61 * 61) continue;
+                    var c = bmp.GetPixel(i, j);
+                    if (c.Red > 170 && c.Green > 170 && c.Blue > 170) hits++;
+                }
+            bool pass = hits == 0;
+            Console.WriteLine($"  [{(pass ? "PASS" : "FAIL")}] {name} (白像素={hits})");
             return pass ? 0 : 1;
         }
 

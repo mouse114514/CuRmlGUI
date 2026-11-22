@@ -367,6 +367,51 @@ namespace CuRmlGUI.Render
 
         // ------------------------------------------------------------------ 回调入口
 
+        /// <summary>
+        /// 用「直通（非预乘）RGBA」字节注册一张纹理。用于内嵌图标等不想走文件解码的场景：
+        /// 运行时不读文件、不依赖 PNG 解码器（游戏内实测过某些 PNG 在 Unity 里解码失败）。
+        /// 返回纹理句柄（0=失败），句柄可直接作为元素的图片源 id 使用。
+        /// </summary>
+        public ulong CreateTextureFromBytes(ulong id, byte[] rgbaStraight, int width, int height)
+        {
+            if (rgbaStraight == null || width <= 0 || height <= 0) return 0;
+            if (rgbaStraight.Length < width * height * 4) return 0;
+
+            int len = width * height * 4;
+            var premul = new byte[len];
+            for (int i = 0; i < len; i += 4)
+            {
+                byte a = rgbaStraight[i + 3];
+                if (a == 0)
+                {
+                    premul[i] = premul[i + 1] = premul[i + 2] = premul[i + 3] = 0;
+                    continue;
+                }
+                if (a == 255)
+                {
+                    premul[i] = rgbaStraight[i];
+                    premul[i + 1] = rgbaStraight[i + 1];
+                    premul[i + 2] = rgbaStraight[i + 2];
+                    premul[i + 3] = 255;
+                    continue;
+                }
+                premul[i] = (byte)(rgbaStraight[i] * a / 255);
+                premul[i + 1] = (byte)(rgbaStraight[i + 1] * a / 255);
+                premul[i + 2] = (byte)(rgbaStraight[i + 2] * a / 255);
+                premul[i + 3] = a;
+            }
+
+            var info = new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
+            var image = SKImage.FromPixelCopy(info, premul, width * 4);
+            if (image == null) return 0;
+
+            if (_textures.TryGetValue(id, out var old)) old.Dispose();
+            _textures[id] = image;
+            InvalidateTextureShader(id);
+            InvalidateGeometryTexture(id);
+            return id;
+        }
+
         public void CreateTexture(ulong id, IntPtr rgba, int width, int height)
         {
             if (width <= 0 || height <= 0 || rgba == IntPtr.Zero) return;

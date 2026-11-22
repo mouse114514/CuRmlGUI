@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using CuRmlGUI.Native;
@@ -42,6 +43,23 @@ namespace CuRmlGUI.RenderTest
         private static NativeMethods.ReleaseShaderFn s_releaseShader;
         private static NativeMethods.LoadTextureFn s_loadTexture;
         private static NativeMethods.ReleaseGeometryFn s_releaseGeometry;
+
+        // 内存注册纹理：模拟游戏的 WebGuiView.RegisterTexture（内嵌图标路径）。
+        private sealed class RegTex
+        {
+            public byte[] Data;
+            public int W;
+            public int H;
+        }
+
+        private static readonly Dictionary<string, RegTex> s_registered = new Dictionary<string, RegTex>();
+        private static readonly Dictionary<string, UIntPtr> s_registeredHandles = new Dictionary<string, UIntPtr>();
+
+        internal static void RegisterTexture(string source, byte[] rgba, int w, int h)
+        {
+            s_registered[source] = new RegTex { Data = rgba, W = w, H = h };
+            s_registeredHandles.Remove(source);
+        }
 
         public static int Run(bool flip, string fontPath, string family)
         {
@@ -95,6 +113,8 @@ namespace CuRmlGUI.RenderTest
 
         internal static SKBitmap RenderCss(string rml, string css, string fontPath, int w = 420, int h = 120, bool skipGeoRelease = false)
         {
+            // 每次渲染都是新的 SkiaCompositor：注册纹理的句柄必须重新创建（不能跨上下文复用）。
+            s_registeredHandles.Clear();
             var comp = new SkiaCompositor(w, h, flipY: false);
             IntPtr ctx = IntPtr.Zero;
             try
@@ -139,7 +159,25 @@ namespace CuRmlGUI.RenderTest
                     comp.RenderShader((int)sh, v, vc, idx, ic, (ulong)tex, tx, ty);
                 s_releaseShader = (u, sh) => comp.ReleaseShader((int)sh);
                 s_loadTexture = (IntPtr u, IntPtr source, out int lw, out int lh) =>
-                    (UIntPtr)comp.LoadTextureFromFile(Utf8.FromPtr(source), out lw, out lh);
+                {
+                    string src = Utf8.FromPtr(source);
+                    if (s_registered.TryGetValue(src, out var rt))
+                    {
+                        if (!s_registeredHandles.TryGetValue(src, out var hh))
+                        {
+                            ulong id = comp.CreateTextureFromBytes(
+                                (ulong)(4000000 + s_registeredHandles.Count), rt.Data, rt.W, rt.H);
+                            hh = (UIntPtr)id;
+                            s_registeredHandles[src] = hh;
+                        }
+                        lw = rt.W;
+                        lh = rt.H;
+                        Console.WriteLine("  [tex/reg] " + src + " -> handle=" + hh + " " + rt.W + "x" + rt.H);
+                        return hh;
+                    }
+                    Console.WriteLine("  [tex/file] " + src);
+                    return (UIntPtr)comp.LoadTextureFromFile(src, out lw, out lh);
+                };
                 s_releaseGeometry = (IntPtr u, UIntPtr g) => comp.ReleaseGeometry((ulong)g);
 
                 ctx = NativeMethods.wg_context_create(w, h, 1f);

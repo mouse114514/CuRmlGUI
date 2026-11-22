@@ -77,6 +77,18 @@ namespace CuRmlGUI
         private readonly NativeMethods.RenderShaderFn _renderShaderFn;
         private readonly NativeMethods.ReleaseShaderFn _releaseShaderFn;
 
+        /// <summary>内存注册的纹理（不读文件、不解码），键为 CSS 里引用的源名。</summary>
+        private sealed class RegisteredTexture
+        {
+            public ulong Handle;
+            public int Width;
+            public int Height;
+        }
+
+        private readonly Dictionary<string, RegisteredTexture> _registeredTextures =
+            new Dictionary<string, RegisteredTexture>();
+        private int _nextRegisteredTextureId = 3000000;
+
         /// <summary>元素事件（点击/悬停/焦点/change 等）。参数：(eventType, elementId)。</summary>
         public event Action<string, string> ElementEvent;
 
@@ -308,6 +320,27 @@ select selectbox option:hover {
                 _ctx, Utf8.ToNullTerminated(id), Utf8.ToNullTerminated(text ?? string.Empty)) != 0;
             RequestRender();
             return ok;
+        }
+
+        /// <summary>
+        /// 注册一张「内存里的纹理」，供 CSS 里 <c>decorator: image("&lt;source&gt;")</c> 直接引用。
+        /// 走这条路就**不读文件、不解码 PNG**，避免游戏内解码器差异（实测某些 PNG 在 Unity 里解码返回 null）。
+        /// </summary>
+        /// <param name="source">元素引用的源名（例如 <c>icon:return</c>，不含空格即可不加引号）。</param>
+        /// <param name="width">宽（像素）。</param>
+        /// <param name="height">高（像素）。</param>
+        /// <param name="rgbaStraight">直通（非预乘）RGBA8888 字节，长度 ≥ width*height*4。</param>
+        public bool RegisterTexture(string source, int width, int height, byte[] rgbaStraight)
+        {
+            ThrowIfDisposed();
+            if (string.IsNullOrEmpty(source) || rgbaStraight == null) return false;
+
+            ulong handle = _compositor.CreateTextureFromBytes(
+                (ulong)_nextRegisteredTextureId++, rgbaStraight, width, height);
+            if (handle == 0) return false;
+
+            _registeredTextures[source] = new RegisteredTexture { Handle = handle, Width = width, Height = height };
+            return true;
         }
 
         public void SetSize(int width, int height, float dpiScale = 1f)
@@ -823,6 +856,13 @@ select selectbox option:hover {
             try
             {
                 string path = Utf8.FromPtr(source);
+                if (_registeredTextures.TryGetValue(path, out var registered))
+                {
+                    // 内存注册的纹理（内嵌图标等）：不需要解码，宽高由注册时决定。
+                    width = registered.Width;
+                    height = registered.Height;
+                    return (UIntPtr)registered.Handle;
+                }
                 ulong handle = _compositor.LoadTextureFromFile(path, out int w, out int h);
                 if (handle == 0)
                 {

@@ -73,12 +73,8 @@ if (Test-Path $fontsSrc) {
 }
 
 # 玻璃图标（从游戏 sprite 抠出的透明图标）
-$iconsSrc = Join-Path $root "assets\icons"
-if (Test-Path $iconsSrc) {
-    $iconsDst = Join-Path $pluginDir "assets\icons"
-    New-Item -ItemType Directory -Force -Path $iconsDst | Out-Null
-    Copy-Item (Join-Path $iconsSrc "*") $iconsDst -Force
-}
+# 图标已作为 EmbeddedResource 嵌进 CuRmlGUI.dll（运行时不读文件、不解码 PNG），
+# 这里不再复制 assets\icons。
 
 Write-Host "== Deployed files =="
 Get-ChildItem $pluginDir | Select-Object Name, Length | Format-Table -AutoSize

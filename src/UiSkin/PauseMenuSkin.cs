@@ -23,6 +23,7 @@ namespace CuRmlGUI.UiSkin
         private string _family = "Liberation Sans";
         private int _w, _h;
         private string _lastText = "";
+        private string _quitIcon;
 
         private void Update()
         {
@@ -37,6 +38,7 @@ namespace CuRmlGUI.UiSkin
 
             HideNative(ph);
             UpdateText(ph);
+            EnsureQuitIcon();
             try { _view.Update(); ForwardMouse(); } catch (Exception e) { Log?.LogError("[CuRmlGUI] PauseMenuSkin: " + e); }
         }
 
@@ -55,20 +57,53 @@ namespace CuRmlGUI.UiSkin
             _view = new WebGuiView(_w, _h, UiScale());
             LoadFonts();
             _view.ElementEvent += OnElement;
-            string iconDir = Path.Combine(Path.GetDirectoryName(typeof(PauseMenuSkin).Assembly.Location), "assets", "icons").Replace("\\", "/");
+
+            // 图标用内存注册（不读文件、不解码）：游戏内实测 PNG 文件解码会失败，
+            // 且像素风图标必须是 3× 临近放大的硬边像素，直接给 RGBA 最稳。
+            bool okReturn = RegisterIcon("return");
+            bool okSettings = RegisterIcon("settings");
+            _quitIcon = null;
+            EnsureQuitIcon();
+            Log?.LogInfo("[CuRmlGUI] icons registered (return=" + okReturn + ", settings=" + okSettings
+                + ", quit=" + _quitIcon + ")");
+
+            _loaded = true;
+            Log?.LogInfo("[CuRmlGUI] Pause menu replaced (WebGuiView.LoadDocument + EnableGpuGlass).");
+        }
+
+        /// <summary>原版：中间按钮平时是「自爆」骷髅，只有 Tutorial 场景才换成「退出」门（PauseHandler.Start）。</summary>
+        private static bool IsTutorial()
+        {
+            var world = global::WorldGeneration.world;
+            return world != null && world.biomeOverride == global::WorldGeneration.OverrideSceneType.Tutorial;
+        }
+
+        private bool RegisterIcon(string name)
+        {
+            byte[] rgba = IconAssets.Load(name);
+            return rgba != null && _view.RegisterTexture("icon:" + name, IconAssets.Size, IconAssets.Size, rgba);
+        }
+
+        /// <summary>切换到 Tutorial/普通世界时，中间按钮图标要从「门」换成「骷髅」（或反过来）。</summary>
+        private void EnsureQuitIcon()
+        {
+            string want = IsTutorial() ? "exit" : "suicide";
+            if (want == _quitIcon) return;
+
+            if (!RegisterIcon(want))
+            {
+                Log?.LogError("[CuRmlGUI] icon register failed: " + want);
+                return;
+            }
+
+            _quitIcon = want;
             string rml, css;
-            PauseMenuDocument.Build(iconDir, _family, out rml, out css);
+            PauseMenuDocument.Build("icon:return", "icon:" + want, "icon:settings", _family, out rml, out css);
             _view.LoadDocument(rml, css);
 
             // 库自带的 GPU 液态玻璃（磨砂 + 圆角网格）。CornerRadius=300：600×600→300(圆)，120×120→60(圆，clamp)。
             var glass = _view.EnableGpuGlass(new[] { "panel", "return", "suicide", "settings" });
             glass.CornerRadius = 300;
-            Log?.LogInfo("[CuRmlGUI] icons: return=" + File.Exists(iconDir + "/icon_return.png")
-                + " exit=" + File.Exists(iconDir + "/icon_exit.png")
-                + " settings=" + File.Exists(iconDir + "/icon_settings.png"));
-
-            _loaded = true;
-            Log?.LogInfo("[CuRmlGUI] Pause menu replaced (WebGuiView.LoadDocument + EnableGpuGlass).");
         }
 
         /// <summary>只隐藏原生暂停菜单的绘制（针对 pauseContainer，不扫描）。</summary>
