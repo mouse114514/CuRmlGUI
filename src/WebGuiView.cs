@@ -534,7 +534,9 @@ select selectbox option:hover {
                 try
                 {
                     _glass.Capture();
-                    _glass.PresentScale = scale;
+                    // 缩放走「蒙版区域」而不是放大模糊图：模糊按最大尺寸算一次，
+                    // 面板缩小时只裁剪可见区域，纹路不会被拉伸。
+                    _glass.RectScale = scale;
                     _glass.PresentAlpha = alpha;
                     _glass.Draw();   // 抓屏之后画玻璃网格（位于 UI 纹理之下）
                 }

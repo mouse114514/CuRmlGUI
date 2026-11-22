@@ -81,8 +81,19 @@ namespace CuRmlGUI.Render
         /// <summary>
         /// 呈现缩放（以屏幕中心为原点，1 = 原尺寸）。只影响绘制时的投影矩阵，
         /// 不重算抓屏/高斯 —— 入场缩放动画可以每帧改它而几乎没有成本。
+        ///
+        /// <para>注意：它会把**模糊图本身**一起放大，缩放期间模糊纹路会被拉伸。若希望
+        /// 「模糊按最大尺寸算一次、只改可见区域」，请改用 <see cref="RectScale"/>。</para>
         /// </summary>
         public float PresentScale { get; set; } = 1f;
+
+        /// <summary>
+        /// 面板矩形的整体缩放（以**屏幕中心**为原点，1 = 原尺寸）。与 <see cref="PresentScale"/>
+        /// 的区别：它只改网格覆盖的区域，模糊图仍按 1:1 采样 ——
+        /// 也就是「模糊按最大尺寸算一次，再用蒙版按面板大小裁剪可见区域」。
+        /// 入场/退场动画应该用这个，而不是放大模糊图。
+        /// </summary>
+        public float RectScale { get; set; } = 1f;
 
         /// <summary>呈现不透明度（入场/退场淡入淡出；只改材质颜色，不重算高斯）。</summary>
         public float PresentAlpha { get; set; } = 1f;
@@ -202,15 +213,28 @@ namespace CuRmlGUI.Render
                     rect = new Rect(cx - w * 0.5f + t.x, cy - h * 0.5f + t.y, w, h);
                 }
 
-                if (rect.width <= 0f || rect.height <= 0f) continue;
-                if (p.Matches(rect, sw, sh, CornerRadius, RefractionPixels)) continue;
+                // 以**屏幕中心**整体缩放：模糊图保持 1:1 采样，只是可见区域跟着面板走。
+                float rs = RectScale;
+                int radius = CornerRadius;
+                float refraction = RefractionPixels;
+                if (Mathf.Abs(rs - 1f) > 0.0005f)
+                {
+                    float scx = sw * 0.5f, scy = sh * 0.5f;
+                    rect = new Rect(scx + (rect.x - scx) * rs, scy + (rect.y - scy) * rs,
+                                    rect.width * rs, rect.height * rs);
+                    radius = Mathf.Max(0, Mathf.RoundToInt(CornerRadius * rs));
+                    refraction = RefractionPixels;
+                }
 
-                BuildRoundedMesh(p.Mesh, rect, CornerRadius, RefractionPixels);
+                if (rect.width <= 0f || rect.height <= 0f) continue;
+                if (p.Matches(rect, sw, sh, radius, refraction)) continue;
+
+                BuildRoundedMesh(p.Mesh, rect, radius, refraction);
                 p.Rect = rect;
                 p.ScreenW = sw;
                 p.ScreenH = sh;
-                p.Radius = CornerRadius;
-                p.Refraction = RefractionPixels;
+                p.Radius = radius;
+                p.Refraction = refraction;
                 p.Built = true;
             }
         }
