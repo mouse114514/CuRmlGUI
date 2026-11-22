@@ -63,6 +63,7 @@ namespace CuRmlGUI.RenderTest
                 + "\n#panelGlow, #panelRim, #rimL, #rimM, #rimR { display: none; }";
             Render(rml, preset, fontPath, "shadow-dpi100.png", dpi: 1f);
             Render(rml, preset, fontPath, "shadow-dpi125.png", dpi: 1.25f);
+            Render(rml, preset, fontPath, "shadow-flip.png", flipY: true);
 
             // 回归：故意的「不给几何释放回调」，句柄复用也不能画出旧顶点（白方块）。
             // 依赖 SkiaCompositor 缓存项的顶点指纹校验。

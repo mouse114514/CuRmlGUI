@@ -1525,19 +1525,7 @@ namespace CuRmlGUI.Render
                 var ps = AcquireSurface(outW, outH);
                 using (var full = layer.Surface.Snapshot())
                 using (var paint = new SKPaint())
-                {
-                    // flipY：图层表面是 bottom-up，按行翻转取区域，保证纹理内容仍是 top-down。
-                    float sy = _flipY ? (layer.SurfH - (ly + h)) : ly;
-                    var canvas = ps.Surface.Canvas;
-                    canvas.Save();
-                    if (_flipY)
-                    {
-                        canvas.Translate(0, h);
-                        canvas.Scale(1, -1);
-                    }
-                    canvas.DrawImage(full, new SKRect(lx, sy, lx + w, sy + h), dst, paint);
-                    canvas.Restore();
-                }
+                    ps.Surface.Canvas.DrawImage(full, src, dst, paint);
                 var img = ps.Surface.Snapshot();
                 ReleaseSurface(ps);
                 return img;
