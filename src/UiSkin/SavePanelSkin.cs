@@ -68,6 +68,9 @@ namespace CuRmlGUI.UiSkin
             _anim = Mathf.MoveTowards(_anim, 1f, Time.unscaledDeltaTime * 5f);
             _view.MaxRenderFps = 60f;
 
+            // 面板如果是延迟实例化的，第一次上来可能还没解析到按钮：每次重新显示时补一次。
+            if (_slots[0] == null || _slots[1] == null) ResolveSlots();
+
             int w = Mathf.Max(1, Screen.width), h = Mathf.Max(1, Screen.height);
             if (w != _w || h != _h) { _w = w; _h = h; _view.SetSize(w, h, UiScale()); }
 
