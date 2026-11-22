@@ -72,7 +72,7 @@ namespace CuRmlGUI.RenderTest
         private static void RegisterIcons()
         {
             string dir = @"D:\BepInEx\CuRmlGUI\assets\icons";
-            foreach (string name in new[] { "return", "suicide", "settings", "exit", "spot",
+            foreach (string name in new[] { "return", "suicide", "settings", "exit", "spot", "glow",
                                             "suicide0", "suicide1", "suicide2", "suicide3", "suicide4" })
             {
                 string path = Path.Combine(dir, name + ".rgba");

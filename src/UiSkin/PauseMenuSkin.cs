@@ -82,15 +82,6 @@ namespace CuRmlGUI.UiSkin
             bool settings = IsSettingsOpen();
             ShowUi(!settings);
 
-            // 兜底：若相机回调一直没来（拿不到世界画面），退回抓屏（会连 UI 一起糊，
-            // 但至少不是一块黑）。
-            if (!_worldCaptured && Time.unscaledTime - _pausedSince > 0.6f && _view.GpuGlass != null
-                && _view.GpuGlass.SourceTexture != null)
-            {
-                _view.GpuGlass.SourceTexture = null;
-                Log?.LogInfo("[CuRmlGUI] world capture unavailable -> fallback to screen capture");
-            }
-
             if (!settings)
             {
                 if (!_loggedOnce) { _loggedOnce = true; LogSlots(); }
@@ -137,8 +128,6 @@ namespace CuRmlGUI.UiSkin
             ResolveSlots(ph);
             ResolveTooltips(ph);
             RegisterAllIcons();
-
-            SetupBackdrop();
 
             _appliedProgress = -1f;
             BuildDocument();
@@ -248,7 +237,8 @@ namespace CuRmlGUI.UiSkin
             RegisterIcon("settings");
             RegisterIcon("exit");
             RegisterIcon("suicide");
-            RegisterIcon("spot");   // 跟随鼠标的光斑
+            RegisterIcon("spot");
+            RegisterIcon("glow");   // 跟随鼠标的光斑
         }
 
         private bool RegisterIcon(string name)
@@ -351,16 +341,9 @@ namespace CuRmlGUI.UiSkin
 
             // 磨砂只挂在整屏 #bg 上：前景面板/按钮是普通半透明玻璃（不磨砂），
             // 这样只有一个磨砂网格，不会出现「多个圆错位 / 磨砂偶尔掉」的问题。
-            var glass = _view.EnableGpuGlass(new[] { "bg" });
-            glass.CornerRadius = 0;
-            glass.RefractionPixels = 0f;
-            glass.BlurStepPixels = 1f;
-
-            // 只模糊「世界」：磨砂源是单独渲染的相机画面，结果画在低层 UGUI 画布上，
-            // 游戏 UI / 其它模组 UI 都不会被糊掉。
-            glass.SourceTexture = _worldRT;
-            glass.BackdropImage = _backdropImage;
-            if (_backdropCanvas != null) _backdropCanvas.gameObject.SetActive(true);
+            // 暂停页不用 GPU 磨砂：磨砂（抓屏或相机）都会波及其它 UI；
+            // 「只糊世界、UI 全清晰」需要改渲染层级。先保证「什么都不糊、不出现重影」。
+            _view.DisableGpuGlass();
 
             // 重建后文本/几何都要重新灌一遍。
             _lastText = "";
