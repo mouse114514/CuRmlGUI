@@ -20,7 +20,7 @@ namespace CuRmlGUI
 
         internal static new ManualLogSource Logger;
 
-        private ConfigEntry<bool> _menuSkin;
+        private ConfigEntry<bool> _pauseSkin;
 
         private void Awake()
         {
@@ -38,14 +38,14 @@ namespace CuRmlGUI
                 return;
             }
 
-            _menuSkin = Config.Bind(
-                "UiSkin", "MainMenu", true,
-                "把主菜单按钮用 RmlUi Liquid Glass 重绘（点击代理回原生交互）。" +
-                "若按钮位置/点击异常，改 false 关闭。");
+            _pauseSkin = Config.Bind(
+                "UiSkin", "PauseMenu", true,
+                "用 RmlUi Liquid Glass 替代暂停菜单（cull 原生 pauseContainer，按钮代理回原生）。" +
+                "若异常/无法操作，改 false 关闭。");
 
-            if (_menuSkin.Value)
+            if (_pauseSkin.Value)
             {
-                var m = gameObject.AddComponent<UiSkin.MainMenuSkin>();
+                var m = gameObject.AddComponent<UiSkin.PauseMenuSkin>();
                 m.Log = Logger;
             }
         }
