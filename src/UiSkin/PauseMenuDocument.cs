@@ -30,6 +30,7 @@ namespace CuRmlGUI.UiSkin
 <body>
   <div id=""pr"">
     <div id=""bg""></div>
+    <div id=""panelGlow""></div>
     <div id=""panel"" class=""card""></div>
     <div id=""ptext"">PAUSED</div>
     <button id=""left"" class=""lg-button pb""></button>
@@ -44,14 +45,26 @@ namespace CuRmlGUI.UiSkin
 body { width: 100%; height: 100%; font-family: __FAMILY__; color: #ffffff; }
 #pr { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 #bg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.55); }
+/* 外泛光用独立贴图（静态元素，渲染路径已验证正确），不用 box-shadow 的外阴影 */
+#panelGlow { position: absolute; left: 50%; top: 50%; width: 900px; height: 900px;
+  margin-left: -450px; margin-top: -450px; opacity: 0.12;
+  decorator: image(icon:spot contain); pointer-events: none; }
 /* 只覆盖位置/尺寸/圆角；光影（inset 边缘光、外泛光、sheen）全部来自 .card 预设 */
 #panel { position: absolute; left: 50%; top: 50%; width: 600px; height: 600px;
-  margin-left: -300px; margin-top: -300px; border-radius: 300px; }
+  margin-left: -300px; margin-top: -300px; border-radius: 300px;
+  /* 关键：只用 inset 阴影。外阴影会让 RmlUi 把「烘焙了面板背景的纹理」再画一次（泛光 quad），
+     那块 quad 的位置一旦有偏差，就会看到一张错位的卡片。 */
+  box-shadow: inset 0 1px 1px rgba(255,255,255,0.55),
+              inset 0 -1px 1px rgba(255,255,255,0.28),
+              inset 1px 0 1px rgba(255,255,255,0.18),
+              inset -1px 0 1px rgba(255,255,255,0.18); }
 #ptext { position: absolute; left: 50%; top: 50%; width: 555.72px; height: 197.04px;
   margin-left: -277.86px; margin-top: -98.52px;
   min-height: 40px; text-align: center; font-size: 22px; color: #ffffff; }
 /* 按钮：同样是 .lg-button 预设光影，只把圆角改成圆形 */
-.pb { position: absolute; width: 120px; height: 120px; border-radius: 60px; }
+.pb { position: absolute; width: 120px; height: 120px; border-radius: 60px;
+  box-shadow: inset 0 1px 1px rgba(255,255,255,0.55),
+              inset 0 -1px 1px rgba(255,255,255,0.22); }
 #left   { left: 50%; top: 50%; margin-left: -300px; margin-top: 289px; decorator: image(__ICON_LEFT__ contain); }
 #middle { left: 50%; top: 50%; margin-left: -60px;  margin-top: 361px; decorator: image(__ICON_MIDDLE__ contain); }
 #right  { left: 50%; top: 50%; margin-left: 180px;  margin-top: 289px; decorator: image(__ICON_RIGHT__ contain); }
