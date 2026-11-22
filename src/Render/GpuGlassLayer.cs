@@ -95,6 +95,11 @@ namespace CuRmlGUI.Render
         /// </summary>
         public float RectScale { get; set; } = 1f;
 
+        /// <summary>整体平移（屏幕像素，y 向下为正）。用于「从上方滑入」之类的入场动画：
+        /// 网格位置在缩放之后、绘制之前整体偏移，与 <c>WebGuiView.PresentOnGui</c> 的
+        /// <c>offsetY</c> 使用同一个值即可保证磨砂和 UI 不错位。默认零（无平移）。</summary>
+        public Vector2 PresentOffset { get; set; } = Vector2.zero;
+
         /// <summary>呈现不透明度（入场/退场淡入淡出；只改材质颜色，不重算高斯）。</summary>
         public float PresentAlpha { get; set; } = 1f;
 
@@ -227,6 +232,11 @@ namespace CuRmlGUI.Render
                 }
 
                 if (rect.width <= 0f || rect.height <= 0f) continue;
+
+                // 入场滑动：在缩放之后整体平移（屏幕像素）。
+                rect.x += PresentOffset.x;
+                rect.y += PresentOffset.y;
+
                 if (p.Matches(rect, sw, sh, radius, refraction)) continue;
 
                 BuildRoundedMesh(p.Mesh, rect, radius, refraction);
@@ -553,6 +563,42 @@ namespace CuRmlGUI.Render
             mesh.SetColors(colors);
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateBounds();
+        }
+
+        /// <summary>诊断：把抓屏源 / 模糊结果导出成 PNG（缩小到 480×270），用来判断抓到的到底是什么。</summary>
+        public void DumpSource(string pathPrefix)
+        {
+            DumpRt(_screen, pathPrefix + "-screen.png");
+            DumpRt(_glass, pathPrefix + "-glass.png");
+        }
+
+        private static void DumpRt(RenderTexture src, string path)
+        {
+            if (src == null) return;
+            RenderTexture prev = RenderTexture.active;
+            RenderTexture small = null;
+            Texture2D tex = null;
+            try
+            {
+                small = RenderTexture.GetTemporary(480, 270, 0, RenderTextureFormat.ARGB32);
+                Graphics.Blit(src, small);
+                RenderTexture.active = small;
+                tex = new Texture2D(480, 270, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, 480, 270), 0, 0);
+                tex.Apply();
+                var png = tex.EncodeToPNG();
+                if (png != null) System.IO.File.WriteAllBytes(path, png);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[CuRmlGUI] DumpRt failed: " + e.Message);
+            }
+            finally
+            {
+                RenderTexture.active = prev;
+                if (small != null) RenderTexture.ReleaseTemporary(small);
+                if (tex != null) UnityEngine.Object.Destroy(tex);
+            }
         }
 
         private void ReleaseTargets()

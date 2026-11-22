@@ -33,8 +33,8 @@ namespace CuRmlGUI.UiSkin
     <button id=""cont"" class=""pb""></button>
     <div id=""icoSave"" class=""ico""></div>
     <div id=""icoCont"" class=""ico""></div>
-    <div id=""capSave"" class=""cap""><div id=""capSaveN"" class=""capn""></div><div id=""capSaveD"" class=""capd""></div></div>
-    <div id=""capCont"" class=""cap""><div id=""capContN"" class=""capn""></div><div id=""capContD"" class=""capd""></div></div>
+    <div id=""capSave"" class=""cap""><div id=""capSaveN"" class=""capn"">Save &amp; Exit</div><div id=""capSaveD"" class=""capd""><div id=""capSaveD0"">Save the run and</div><div id=""capSaveD1"">return to the main menu.</div><div id=""capSaveD2""></div></div></div>
+    <div id=""capCont"" class=""cap""><div id=""capContN"" class=""capn"">Save &amp; Continue</div><div id=""capContD"" class=""capd""><div id=""capContD0"">Save the run and</div><div id=""capContD1"">keep descending.</div><div id=""capContD2""></div></div></div>
   </div>
 </body>
 </rml>";
@@ -58,12 +58,23 @@ body { width: 100%; height: 100%; font-family: __FAMILY__; color: #ffffff; }
 .ico { position: absolute; width: 96px; height: 96px; pointer-events: none; }
 #icoSave { left: 50%; top: 107px; margin-left: -198px; decorator: image(__ICON_SAVE__ contain); }
 #icoCont { left: 50%; top: 107px; margin-left: 102px;  decorator: image(__ICON_CONT__ contain); }
+/* 原版黑带（UGUI，位于玻璃之下）的可见边距上补一点细节，
+   让它不像一块硬边黑矩形；这些元素都在按钮矩形之外，不会盖住磨砂。 */
+.bandEdge { position: absolute; background-color: rgba(255,255,255,0.14); }
+#bandTop    { left: 50%; top: 0;    width: 612px; height: 1px; margin-left: -306px; }
+#bandBottom { left: 50%; top: 543px; width: 612px; height: 1px; margin-left: -306px; background-color: rgba(255,255,255,0.08); }
+#bandLeft   { left: 50%; top: 0;    width: 1px; height: 545px; margin-left: -306px; background-color: rgba(255,255,255,0.06); }
+#bandRight  { left: 50%; top: 0;    width: 1px; height: 545px; margin-left: 305px;  background-color: rgba(255,255,255,0.06); }
+/* 层号/层名（用游戏自己的 Locale key：layer + layertitleN） */
+#layerTitle { position: absolute; left: 50%; top: 430px; width: 612px; margin-left: -306px;
+  text-align: center; font-size: 15px; color: rgba(255,255,255,0.55); }
 /* 按钮下方说明（来自原版 UITooltip 文案） */
 .cap { position: absolute; top: 300px; width: 256px; text-align: center; }
 #capSave { left: 50%; margin-left: -278px; }
 #capCont { left: 50%; margin-left: 22px; }
-.capn { font-size: 17px; font-weight: bold; color: #ffffff; }
-.capd { margin-top: 6px; font-size: 13px; line-height: 18px; color: rgba(255,255,255,0.72); }
+.capn { display: block; font-size: 17px; font-weight: bold; color: #ffffff; }
+.capd { display: block; margin-top: 6px; font-size: 13px; line-height: 18px; color: rgba(255,255,255,0.72); }
+.capd div { display: block; }
 ";
     }
 }

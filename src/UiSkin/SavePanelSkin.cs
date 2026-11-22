@@ -39,6 +39,8 @@ namespace CuRmlGUI.UiSkin
         private GameObject _panel;
         private bool _shown;
         private string _capSave = "", _capCont = "", _capSaveD = "", _capContD = "";
+        private float _nextGlassLog;
+        private bool _dumped;
 
         private void Update()
         {
@@ -63,7 +65,7 @@ namespace CuRmlGUI.UiSkin
                 Log?.LogInfo("[CuRmlGUI] save panel shown.");
             }
 
-            _anim = Mathf.MoveTowards(_anim, 1f, Time.unscaledDeltaTime * 5f);
+            _anim = Mathf.MoveTowards(_anim, 1f, Time.unscaledDeltaTime * 2.85f);   // ~0.35s 入场
             _view.MaxRenderFps = 60f;
 
             // 面板如果是延迟实例化的，第一次上来可能还没解析到按钮：每次重新显示时补一次。
@@ -74,6 +76,27 @@ namespace CuRmlGUI.UiSkin
 
             HideNative();
             SyncCaptions();
+
+            if (Time.unscaledTime >= _nextGlassLog)
+            {
+                _nextGlassLog = Time.unscaledTime + 2f;
+                var g = _view.GpuGlass;
+                Log?.LogInfo("[CuRmlGUI] save glass: " +
+                    (g == null ? "null" : g.DescribeRects() + " | " + g.DescribeSource()));
+
+                // 只导出一次，别每次刷新都写盘。
+                if (g != null && !_dumped)
+                {
+                    _dumped = true;
+                    try
+                    {
+                        string dir = System.IO.Path.GetDirectoryName(typeof(SavePanelSkin).Assembly.Location);
+                        g.DumpSource(System.IO.Path.Combine(dir, "glass-debug"));
+                        Log?.LogInfo("[CuRmlGUI] glass debug dumped to " + dir);
+                    }
+                    catch (Exception e) { Log?.LogWarning("[CuRmlGUI] dump failed: " + e.Message); }
+                }
+            }
 
             try
             {
@@ -88,12 +111,20 @@ namespace CuRmlGUI.UiSkin
             if (_view == null || !_shown) return;
             if (_panel == null || !_panel.activeInHierarchy) return;
 
-            // 与暂停菜单一致的入场：从大往小砸入（0.2s 落地）。
+            // 入场：面板在屏幕上方，所以从上方滑下来（缓出 ~0.35s）+ 整体淡入。
+            // 不再用放大：面板贴顶，放大是从中心往外扩，观感不对；滑动才是「从顶部落下」。
             float t = Mathf.Clamp01(_anim);
             float k = 1f - t;
-            float scale = 1f + 0.55f * k * k * k;
-            _view.PresentOnGui(-1000, 1f, scale, null);
+            float slideY = -SlideDistance() * k * k;          // 屏幕坐标 y 向下为正，负 = 偏上
+            float alpha = Mathf.Clamp01(0.25f + t * 0.75f);
+
+            // 玻璃网格用同一个偏移，保证磨砂和按钮一起滑、不错位。
+            if (_view.GpuGlass != null) _view.GpuGlass.PresentOffset = new Vector2(0f, slideY);
+            _view.PresentOnGui(-1000, alpha, 1f, null, slideY);
         }
+
+        /// <summary>入场滑动的起始距离：约面板高度（545px 黑带）的一半，再往上一段，够明显又不拖沓。</summary>
+        private static float SlideDistance() => 260f;
 
         private float _anim;
 
@@ -171,8 +202,9 @@ namespace CuRmlGUI.UiSkin
             glass.CornerRadius = 28;
             glass.RefractionPixels = 8f;
             glass.BlurStepPixels = 1.2f;
-            // 暂停期间世界完全静止：显式开启「静止源」优化，高斯只算一次。
-            glass.StaticSource = true;
+            // 这个面板出现时玩家仍然可以移动，背景一直在变：不能冻结磨砂源。
+            glass.StaticSource = false;
+            glass.FastMode = true;    // 隔帧模糊 + 直接放大，成本减半
             glass.MarkSourceDirty();
 
             _capSave = _capCont = _capSaveD = _capContD = "";
@@ -215,9 +247,50 @@ namespace CuRmlGUI.UiSkin
             string bd = b?.Tip != null ? b.Tip.tipDesc : "";
 
             if (_capSave != an) { _capSave = an; _view.SetElementText("capSaveN", an); }
-            if (_capSaveD != ad) { _capSaveD = ad; _view.SetElementText("capSaveD", ad); }
             if (_capCont != bn) { _capCont = bn; _view.SetElementText("capContN", bn); }
-            if (_capContD != bd) { _capContD = bd; _view.SetElementText("capContD", bd); }
+            SetLines("capSaveD", ref _capSaveD, ad);
+            SetLines("capContD", ref _capContD, bd);
+            UpdateLayerTitle();
+        }
+
+        private string _layerText;
+
+        /// <summary>层号 + 层名，直接用游戏自己的本地化 key（<c>layer</c> / <c>layertitleN</c>）。</summary>
+        private void UpdateLayerTitle()
+        {
+            string text;
+            try
+            {
+                var w = global::WorldGeneration.world;
+                int depth = w != null ? w.biomeDepth : 0;
+                string name = (w != null && w.biomeTitles != null && depth >= 0 && depth < w.biomeTitles.Length)
+                    ? w.biomeTitles[depth] : "";
+                text = global::Locale.GetOther("layer") + " " + (depth + 1) +
+                       (string.IsNullOrEmpty(name) ? "" : "  ·  " + name);
+            }
+            catch { return; }
+
+            if (_layerText == text) return;
+            _layerText = text;
+            _view.SetElementText("layerTitle", text);
+        }
+
+        /// <summary>
+        /// 原版文案里带 <c>\n</c>（例如 saveexitdsc 是两行）。RmlUi 会把换行当空白折叠，
+        /// 所以按行拆成 capSaveD0/1/2 三个 div 分别设置。
+        /// </summary>
+        private void SetLines(string prefix, ref string cache, string text)
+        {
+            text = text ?? "";
+            if (cache == text) return;
+            cache = text;
+
+            string[] parts = text.Replace("\r", "").Split('\n');
+            for (int i = 0; i < 3; i++)
+            {
+                string line = i < parts.Length ? parts[i] : "";
+                _view.SetElementText(prefix + i, line);
+            }
         }
 
         private void OnElement(string type, string id)

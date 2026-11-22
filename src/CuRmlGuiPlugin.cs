@@ -55,8 +55,17 @@ namespace CuRmlGUI
             var probe = gameObject.AddComponent<UiSkin.UiProbe>();
             probe.Log = Logger;
 
+            // 开发期快捷键：F8 瞬移到本层底部（直接触发 SaveMenu，省掉跑图），F7 回顶部。
+            var warp = gameObject.AddComponent<UiSkin.DebugWarp>();
+            warp.Log = Logger;
+
             var saveSkin = gameObject.AddComponent<UiSkin.SavePanelSkin>();
             saveSkin.Log = Logger;
+
+            // HUD 常驻件（静态玻璃）：Status1/2、CurrentlyHolding、CraftButton。常驻且背景在动，
+            // 默认不做实时磨砂（避免每帧整屏抓屏）；要真玻璃把 HudSkin.EnableLiveGlass 置真。
+            var hud = gameObject.AddComponent<UiSkin.HudSkin>();
+            hud.Log = Logger;
 
             var demo = gameObject.AddComponent<Presentation.LiquidGlassDemo>();
             demo.Init(KeyCode.F1, 1f, Logger, false, true);

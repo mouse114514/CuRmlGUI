@@ -499,8 +499,13 @@ select selectbox option:hover {
         /// <param name="betweenGlassAndUi">
         /// 在「玻璃之后、UI 之前」插入的自绘内容（例如暂停菜单的黑色遮罩）。
         /// </param>
+        /// <param name="offsetY">
+        /// 整体垂直偏移（屏幕像素，y 向下为正）。用于「从上方滑入」等入场动画，
+        /// 必须与 <see cref="GpuGlassLayer.PresentOffset"/> 的 y 保持一致，
+        /// 否则磨砂和 UI 会错位。默认 0（不动）。
+        /// </param>
         public void PresentOnGui(int guiDepth = -1000, float alpha = 1f, float scale = 1f,
-            Action betweenGlassAndUi = null)
+            Action betweenGlassAndUi = null, float offsetY = 0f)
         {
             var tex = _texture;
             if (tex == null) return;
@@ -513,6 +518,10 @@ select selectbox option:hover {
             {
                 float w = Screen.width * scale, h = Screen.height * scale;
                 dst = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
+            }
+            if (Mathf.Abs(offsetY) > 0.0005f)
+            {
+                dst = new Rect(dst.x, dst.y + offsetY, dst.width, dst.height);
             }
 
             bool repaint = Event.current != null && Event.current.type == EventType.Repaint;
@@ -537,6 +546,7 @@ select selectbox option:hover {
                     // 缩放走「蒙版区域」而不是放大模糊图：模糊按最大尺寸算一次，
                     // 面板缩小时只裁剪可见区域，纹路不会被拉伸。
                     _glass.RectScale = scale;
+                    _glass.PresentOffset = new Vector2(0f, offsetY);
                     _glass.PresentAlpha = alpha;
                     _glass.Draw();   // 抓屏之后画玻璃网格（位于 UI 纹理之下）
                 }
