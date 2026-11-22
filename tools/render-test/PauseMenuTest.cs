@@ -72,7 +72,8 @@ namespace CuRmlGUI.RenderTest
         private static void RegisterIcons()
         {
             string dir = @"D:\BepInEx\CuRmlGUI\assets\icons";
-            foreach (string name in new[] { "return", "suicide", "settings", "exit" })
+            foreach (string name in new[] { "return", "suicide", "settings", "exit", "spot",
+                                            "suicide0", "suicide1", "suicide2", "suicide3", "suicide4" })
             {
                 string path = Path.Combine(dir, name + ".rgba");
                 if (!File.Exists(path))
@@ -80,8 +81,15 @@ namespace CuRmlGUI.RenderTest
                     Console.WriteLine("  [WARN] missing icon: " + path);
                     continue;
                 }
-                ControlsTest.RegisterTexture("icon:" + name, File.ReadAllBytes(path), 120, 120);
+                ControlsTest.RegisterTexture("icon:" + name, File.ReadAllBytes(path), SizeOf(path), SizeOf(path));
             }
+        }
+
+        private static int SizeOf(string path)
+        {
+            int bytes = (int)new FileInfo(path).Length / 4;
+            int n = (int)Math.Sqrt(bytes);
+            return n > 0 ? n : 120;
         }
 
         /// <summary>渲染 + 叠深色底 + 存 PNG（pngName 为空则不存）。</summary>

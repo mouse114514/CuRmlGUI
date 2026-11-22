@@ -72,6 +72,7 @@ namespace CuRmlGUI.UiSkin
             SyncTooltips();
             UpdateText(ph);
             ApplyProgress(ph.pauseProgress);
+            UpdateSpot(ph.pauseProgress);
 
             try { _view.Update(); ForwardMouse(); } catch (Exception e) { Log?.LogError("[CuRmlGUI] PauseMenuSkin: " + e); }
         }
@@ -120,12 +121,14 @@ namespace CuRmlGUI.UiSkin
             RegisterIcon("settings");
             RegisterIcon("exit");
             RegisterIcon("suicide");
+            RegisterIcon("spot");   // 跟随鼠标的光斑
         }
 
         private bool RegisterIcon(string name)
         {
             byte[] rgba = IconAssets.Load(name);
-            return rgba != null && _view.RegisterTexture("icon:" + name, IconAssets.Size, IconAssets.Size, rgba);
+            int size = IconAssets.SizeOf(name);
+            return rgba != null && _view.RegisterTexture("icon:" + name, size, size, rgba);
         }
 
         /// <summary>把 Prefab 的三个按钮按 x 归到左/中/右槽位，并读各自的 onClick 方法名确认功能。</summary>
@@ -219,9 +222,12 @@ namespace CuRmlGUI.UiSkin
             PauseMenuDocument.Build(IconAt(0), IconAt(1), IconAt(2), _family, out rml, out css);
             _view.LoadDocument(rml, css);
 
-            // 库自带的 GPU 液态玻璃（磨砂 + 圆角网格）。CornerRadius=300：600×600→300(圆)，120×120→60(圆，clamp)。
-            var glass = _view.EnableGpuGlass(new[] { "panel", "left", "middle", "right" });
-            glass.CornerRadius = 300;
+            // 磨砂只挂在整屏 #bg 上：前景面板/按钮是普通半透明玻璃（不磨砂），
+            // 这样只有一个磨砂网格，不会出现「多个圆错位 / 磨砂偶尔掉」的问题。
+            var glass = _view.EnableGpuGlass(new[] { "bg" });
+            glass.CornerRadius = 0;
+            glass.RefractionPixels = 0f;
+            glass.BlurStepPixels = 1f;
 
             // 重建后文本/几何都要重新灌一遍。
             _lastText = "";
@@ -236,7 +242,14 @@ namespace CuRmlGUI.UiSkin
         {
             if (ph.timesQuitPressed == _lastQuitPressed) return;
             _lastQuitPressed = ph.timesQuitPressed;
-            BuildDocument();
+
+            var s = _slots[1];
+            if (s == null) return;
+            if (s.Method.IndexOf("TryQuit", StringComparison.Ordinal) < 0) return;
+
+            // 只改 decorator，不重建文档（重建会重新挂磨砂层，可能闪一下甚至掉）。
+            string icon = IsTutorial() ? "icon:exit" : "icon:suicide" + Mathf.Clamp(_lastQuitPressed, 0, 4);
+            _view.SetElementProperty("middle", "decorator", "image(" + icon + " contain)");
         }
 
         // ------------------------------------------------------------------ 入场动效
@@ -264,11 +277,18 @@ namespace CuRmlGUI.UiSkin
 
             bool animating = p < 0.999f;
 
-            // 动画期间：磨砂降档（降采样 + 隔帧重烘）+ 限制帧率，避免逐帧重算拖慢。
-            if (_view.GpuGlass != null) _view.GpuGlass.FastMode = animating;
-            float fps = animating ? 15f : 20f;
+            // 动画期间磨砂降档（降采样 + 隔帧重烘）；渲染帧率给足，动画才不会「卡」。
+            var glass = _view.GpuGlass;
+            if (glass != null)
+            {
+                glass.FastMode = animating;
+                // 逐渐变模糊：模糊半径随进度增长
+                glass.BlurStepPixels = Mathf.Lerp(0.18f, 1f, InOutCubic(p));
+            }
+            float fps = animating ? 60f : 20f;
             if (!Mathf.Approximately(_view.MaxRenderFps, fps)) _view.MaxRenderFps = fps;
 
+            // 逐渐变黑
             _view.SetElementProperty("bg", "background-color",
                 "rgba(0,0,0," + F(InOutCubic(p) * 0.35f) + ")");
 
@@ -291,17 +311,33 @@ namespace CuRmlGUI.UiSkin
             }
         }
 
-        /// <summary>
-        /// 同时给 CSS（transform）和 GPU 磨砂网格设置同一个缩放/平移，
-        /// 两边必须完全一致，否则会出现「错位的圆」。
-        /// </summary>
+        /// <summary>CSS transform（位置/缩放都走矩阵，不触发布局、不重算阴影）。</summary>
         private void SetTransform(string id, float scale, float dx, float dy)
         {
             _view.SetElementProperty(id, "transform",
                 "translate(" + F(dx) + "px," + F(dy) + "px) scale(" + F(scale) + ")");
-            if (_view.GpuGlass != null)
-                _view.GpuGlass.SetElementTransform(id, scale, dx * _view.DpiScale, dy * _view.DpiScale);
         }
+
+        /// <summary>跟随鼠标的光斑（背景的「动效补偿」）：平滑追踪 + 随展开淡入。</summary>
+        private void UpdateSpot(float p)
+        {
+            float dpi = _view.DpiScale;
+            var mp = Input.mousePosition;
+
+            var target = new Vector2(mp.x / dpi, (Screen.height - mp.y) / dpi);
+            if (!_spotInit) { _spot = target; _spotInit = true; }
+
+            float k = 1f - Mathf.Exp(-Time.unscaledDeltaTime * 12f);
+            _spot = Vector2.Lerp(_spot, target, k);
+
+            const float half = 450f;
+            _view.SetElementProperty("spot", "left", F(_spot.x - half) + "px");
+            _view.SetElementProperty("spot", "top", F(_spot.y - half) + "px");
+            _view.SetElementProperty("spot", "opacity", F(0.16f * Mathf.Clamp01(p)));
+        }
+
+        private Vector2 _spot;
+        private bool _spotInit;
 
         private static string F(float v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 

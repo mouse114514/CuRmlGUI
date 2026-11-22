@@ -23,6 +23,12 @@ namespace CuRmlGUI.UiSkin
         /// <summary>图标边长（像素）。游戏里按钮是 120×120 UI 单位，1:1 对齐。</summary>
         internal const int Size = 120;
 
+        /// <summary>跟随鼠标的光斑贴图边长。</summary>
+        internal const int SpotSize = 256;
+
+        /// <summary>每张图标的边长（spot 用的是 256×256）。</summary>
+        internal static int SizeOf(string name) => name == "spot" ? SpotSize : Size;
+
         private static readonly Dictionary<string, byte[]> Cache = new Dictionary<string, byte[]>();
 
         /// <summary>按名字取图标 RGBA 字节：return / suicide / settings / exit（Tutorial 用 exit）。</summary>

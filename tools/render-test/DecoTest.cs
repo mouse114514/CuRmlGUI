@@ -12,7 +12,7 @@ namespace CuRmlGUI.RenderTest
             int failures = 0;
             Console.WriteLine($"\n=== DecoTest (flip={flip}) ===");
 
-            string dir = Path.Combine(@"C:\Program Files (x86)\Steam\steamapps\common\Casualties Unknown\BepInEx\plugins\CuRmlGUI\assets\icons").Replace("\\", "/");
+            string dir = Path.Combine(@"D:\BepInEx\CuRmlGUI\assets\icons").Replace("\\", "/");
             string css = CuRmlGUI.LiquidGlassTheme.Css + Css.Replace("__FAMILY__", family ?? "")
                 .Replace("__P_R__", dir + "/icon_return.png")
                 .Replace("__P_E__", dir + "/icon_exit.png")
