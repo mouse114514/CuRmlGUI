@@ -240,6 +240,9 @@ namespace CuRmlGUI.RenderTest
             // 库级回归：flipY 下 box-shadow 不能出现偏移副本。
             s_failures += ShadowFlipTest.Run(flip, font, family);
 
+            // SaveMenu（保存并离开/继续）黄金图。
+            s_failures += SavePanelTest.Run(flip, font, family);
+
             // 库级回归：局部更新（脏区域重绘）必须和整帧重绘逐像素一致。
             s_failures += PartialUpdateTest.Run(flip, font, family);
 

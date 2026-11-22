@@ -40,6 +40,7 @@
     <Compile Include="ShadowTest.cs" />
     <Compile Include="ShadowFlipTest.cs" />
     <Compile Include="PartialUpdateTest.cs" />
+    <Compile Include="SavePanelTest.cs" />
     <Compile Include="ThemeTest.cs" />
     <Compile Include="ReflectDump.cs" />
     <Compile Include="..\..\src\Native\NativeMethods.cs" Link="NativeMethods.cs" />
@@ -50,6 +51,7 @@
     <Compile Include="..\..\src\Render\BackdropBlurMode.cs" Link="BackdropBlurMode.cs" />
     <Compile Include="..\..\src\LiquidGlassTheme.cs" Link="LiquidGlassTheme.cs" />
     <Compile Include="..\..\src\UiSkin\PauseMenuDocument.cs" Link="PauseMenuDocument.cs" />
+    <Compile Include="..\..\src\UiSkin\SavePanelDocument.cs" Link="SavePanelDocument.cs" />
   </ItemGroup>
 
   <ItemGroup>

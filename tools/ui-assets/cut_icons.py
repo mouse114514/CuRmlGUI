@@ -22,7 +22,10 @@ def main():
     src = sys.argv[1]
     out = sys.argv[2]
     radius_ratio = float(sys.argv[3]) if len(sys.argv) > 3 else 0.40
-    size = int(sys.argv[4]) if len(sys.argv) > 4 else 120
+    scale = int(sys.argv[4]) if len(sys.argv) > 4 else 3
+    invert = len(sys.argv) > 5 and sys.argv[5] in ("1", "true", "yes")
+    invalpha = len(sys.argv) > 6 and sys.argv[6] == "invalpha"
+    use_radius = radius_ratio < 0.7          # >=0.7 表示「这个图标没有外圈描边，别裁」
 
     im = Image.open(src).convert("RGBA")
     w, h = im.size
@@ -35,14 +38,23 @@ def main():
     for y in range(h):
         for x in range(w):
             cr, cg, cb, ca = px[x, y]
-            if ca == 0:
-                px[x, y] = (0, 0, 0, 0)
-                continue
-            lum = max(cr, cg, cb)
-            a = ca * lum // 255
-            dx, dy = x - cx, y - cy
-            if dx * dx + dy * dy > r2:
-                a = 0
+            if invalpha:
+                # 这类贴图是「白色实心块 + 图形被挖空（alpha=0）」：
+                # 图形只能从 alpha 的补集恢复，RGB 一律取白。
+                a = 255 - ca
+                cr = cg = cb = 255
+            else:
+                if ca == 0:
+                    px[x, y] = (0, 0, 0, 0)
+                    continue
+                lum = max(cr, cg, cb)
+                a = ca * lum // 255
+                if invert:
+                    a = ca - a
+            if use_radius:
+                dx, dy = x - cx, y - cy
+                if dx * dx + dy * dy > r2:
+                    a = 0
             if a == 0:
                 px[x, y] = (0, 0, 0, 0)
             else:
@@ -51,14 +63,17 @@ def main():
 
     bbox = im.getbbox()
     if bbox:
-        mx = (bbox[0] + bbox[2]) // 2
-        my = (bbox[1] + bbox[3]) // 2
-        half = max(bbox[2] - bbox[0], bbox[3] - bbox[1]) // 2 + 1
-        im = im.crop((max(0, mx - half), max(0, my - half),
-                      min(w, mx + half), min(h, my + half)))
+        im = im.crop(bbox)
 
-    k = max(1, size // max(1, im.width))
+    k = max(1, scale)
     im = im.resize((im.width * k, im.height * k), Image.NEAREST)
+
+    # 统一成正方形（居中补透明），这样内嵌资源只有长度、用 sqrt(len/4) 就能反推边长。
+    side = max(im.width, im.height)
+    if im.width != im.height:
+        sq = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+        sq.paste(im, ((side - im.width) // 2, (side - im.height) // 2))
+        im = sq
 
     data = bytearray(im.tobytes())
     for i in range(0, len(data), 4):
@@ -69,8 +84,9 @@ def main():
     with open(out + ".rgba", "wb") as f:
         f.write(bytes(data))
 
-    print("%s -> %s.rgba  %dx%d  (kept %d px, radius %.1f)"
-          % (os.path.basename(src), out, im.width, im.height, kept, r))
+    print("%s -> %s.rgba  %dx%d  (kept %d px, radius %s, x%d)"
+          % (os.path.basename(src), out, im.width, im.height, kept,
+             ("%.2f" % r) if use_radius else "off", k))
 
     prev = Image.new("RGBA", (im.width * 4, im.height * 4), (30, 30, 38, 255))
     prev.alpha_composite(im.resize((im.width * 4, im.height * 4), Image.NEAREST))

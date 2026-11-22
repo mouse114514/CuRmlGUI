@@ -26,8 +26,14 @@ namespace CuRmlGUI.UiSkin
         /// <summary>跟随鼠标的光斑贴图边长。</summary>
         internal const int SpotSize = 256;
 
-        /// <summary>每张图标的边长（spot 用的是 256×256）。</summary>
-        internal static int SizeOf(string name) => name == "spot" ? SpotSize : Size;
+        /// <summary>每张图标的边长（按内嵌资源长度反推：sqrt(bytes/4)）。</summary>
+        internal static int SizeOf(string name)
+        {
+            byte[] data = Load(name);
+            if (data == null || data.Length < 4) return Size;
+            int n = (int)System.Math.Sqrt(data.Length / 4);
+            return n > 0 ? n : Size;
+        }
 
         private static readonly Dictionary<string, byte[]> Cache = new Dictionary<string, byte[]>();
 

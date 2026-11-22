@@ -53,6 +53,9 @@ namespace CuRmlGUI
             // 写进日志。UnityPy 读不了 level1 里的 MonoBehaviour，这条是唯一精确来源。
             var probe = gameObject.AddComponent<UiSkin.UiProbe>();
             probe.Log = Logger;
+
+            var saveSkin = gameObject.AddComponent<UiSkin.SavePanelSkin>();
+            saveSkin.Log = Logger;
         }
 
         private static string Utf8Version()

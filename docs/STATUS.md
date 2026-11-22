@@ -108,10 +108,11 @@ Floor / DropCapsule / Shadows / SleepingBag / TutorialRadio，视差）、`Logo`
 
 ### C. 覆盖式面板 / 全屏页（同一 Canvas 的其它直接子节点）
 
-`PauseMenu`（**已完成**）、`StatMenu`、`SaveMenu`、`EndScreen`、`Consciousness`、`Moodles`、
-`TalkText`、`TimeScaleShow`、`BrainFlash`、`DragItem`、`MinigameScreen`（1048×1048，内含
-Bandage/AED/Shrapnel/Cargo/Defib/Dislocation/Amputation/Syringe/HandCrank/Keypad/Lockpick/SelfHarm/
-ProsthesisRepair 等小游戏）、`TraderMenu`、`ContainerMenu`、`Suicide`、`Button`。
+`PauseMenu`（**已完成**）、`SaveMenu`（**已完成**，保存并离开 / 继续）、`StatMenu`、`EndScreen`、
+`Consciousness`、`Moodles`、`TalkText`、`TimeScaleShow`、`BrainFlash`、`DragItem`、
+`MinigameScreen`（1048×1048，内含 Bandage/AED/Shrapnel/Cargo/Defib/Dislocation/Amputation/Syringe/
+HandCrank/Keypad/Lockpick/SelfHarm/ProsthesisRepair 等小游戏）、`TraderMenu`、`ContainerMenu`、
+`Suicide`、`Button`。
 
 ### D. 确认排除：医疗 / 肢体面板
 
@@ -148,33 +149,48 @@ py tools/ui-assets/montage.py <目录> <输出.png> 4 200   # 拼成对照表一
 - 小游戏表盘（`bandageCircleInner`、`aedbutton`、`liquiddraincircle`…）是**整块像素画**，
   要先把盘面、指针、刻度拆开再判断哪些能换成 CSS。
 
-### 5.1 UnityPy 读不到 level1 的 MonoBehaviour
+### 5.1 UnityPy 读不到 level1 的 MonoBehaviour → 直接扫原始字节
 
-`level1`/`level0` 里的 `Image` / `TextMeshProUGUI` / `Button` 都读不出来
-（`Expected to read N bytes, but only read 32 bytes`，场景文件没有 type tree）。
-能读的只有 `RectTransform` / `Canvas` / `CanvasRenderer`，也就是**尺寸与锚点**。
-所以「每个节点用哪张 sprite、写的什么字、按钮绑的哪个方法」只能**运行时**读。
+`level1`/`level0` 里的 `Image` / `TextMeshProUGUI` / `Button` 用 `read_typetree()` 读不出来
+（`Expected to read N bytes, but only read 32 bytes`，场景文件把 MonoBehaviour 的 type tree 剥了）。
+能直接读的只有 `RectTransform` / `Canvas` / `CanvasRenderer`，也就是**尺寸与锚点**。
 
-因此插件里带了一个诊断：**按 F9** 把所有 Canvas 的层级写进日志（`[CuRmlGUI/UI]` 前缀），
-每行包含 path / active / 屏幕矩形 / anchoredPosition+sizeDelta / `img=sprite名#颜色#Type` /
-`tmp="文本"#字号#对齐#颜色` / `btn=方法名` / `slider` / `cg`（`src/UiSkin/UiProbe.cs`）。
+但是**原始字节是完整的**，`tools/ui-assets/scan_scene.py` 直接按 4 字节对齐扫：
+- **PPtr**（`fileID:int32 + pathID:int64`）→ 解析出 `Sprite`，就得到这个节点用的图；
+- **Unity 字符串**（`int32 长度 + UTF-8`）→ 得到 `UILocalizer` 的本地化 key、
+  `Button.onClick` 的方法名、TMP 的默认文本。
 
-新增面板的流程固定为：
-1. `dump_ui.py` 拿布局（尺寸、锚点）；
-2. 游戏里按 F9 拿 sprite 名 / 文本 / 按钮方法；
-3. `dump_ui.py sprites <关键字>` 导出贴图，`montage.py` 看；
-4. `cut_icons.py` 抠图标 → `assets/icons/*.rgba`（内嵌）；
-5. 写 RML/CSS + 点击代理。
+```powershell
+py tools/ui-assets/scan_scene.py SaveMenu level1
+```
+```
+SaveMenu/Button  256x256 @(-150.0,-155.0)  sprite=uiBlockSmall
+                 str=WorldGeneration, Assembly-CSharp,SaveAndExit, UnityEnginesaveexit,saveexitdsc
+  SaveMenu/Button/Image  96x96  sprite=saveicon
+```
+这样离线就能拿到「布局 + 图 + 文本 key + 点击方法」，不需要进游戏按任何键。
+
+插件里另有一个 `F9` 诊断（`UiProbe.cs`）作为补充：它读的是**运行时真实值**
+（TMP 实际文本、Image 的实际颜色、CanvasGroup alpha），样式类问题用它更快。
+
 
 ### 5.2 图标抠图管线（`cut_icons.py`）
 
 ```powershell
-py tools/ui-assets/cut_icons.py <in.png> assets/icons/<name> 0.40 120
+py tools/ui-assets/cut_icons.py <in.png> assets/icons/<name> 0.40 3 0           # 白图形 + 外圈描边
+py tools/ui-assets/cut_icons.py <in.png> assets/icons/<name> 0.75 3 0 invalpha  # 白色实心块 + 图形被挖空
 ```
 
-亮度转 alpha（黑→透明、白/彩色保留）→ 半径过滤掉外圈白描边 → 裁包围盒 →
-最近邻整数倍放大到 120 → 透明像素 RGB 归零 → `<name>.rgba` + `-preview.png`。
-已用 `pauseMenuDeath.png` 复现了现有的 `suicide.rgba`（120×120 白骷髅、无白圈），管线验证通过。
+- **亮度转 alpha**：黑→透明、白/彩色保留（红色强调不会丢）；
+- **半径过滤**（`<0.7` 时启用）：丢掉 40×40 图标外圈的白描边；
+- **invalpha**：有些图标是「白色实心块，图形被挖空（alpha=0）」，图形只能从 alpha 的补集恢复
+  （`saveicon` 就是这种）；
+- 裁包围盒 → 居中补成正方形 → **最近邻整数倍放大**（`x3`）→ 透明像素 RGB 归零；
+- 输出 `<name>.rgba` + `-preview.png`。
+
+`IconAssets.SizeOf()` 由资源长度反推（`sqrt(len/4)`），所以正方形这个约束必须保持。
+已用 `pauseMenuDeath.png` 复现了现有的 `suicide.rgba`，管线验证通过。
+
 
 
 --- 
