@@ -27,8 +27,10 @@ namespace CuRmlGUI.UiSkin
 <body>
   <div id=""sp"">
     <div id=""grad""></div>
-    <button id=""save"" class=""pb""><div id=""icoSave"" class=""ico""></div></button>
-    <button id=""cont"" class=""pb""><div id=""icoCont"" class=""ico""></div></button>
+    <button id=""save"" class=""pb""></button>
+    <button id=""cont"" class=""pb""></button>
+    <div id=""icoSave"" class=""ico""></div>
+    <div id=""icoCont"" class=""ico""></div>
     <div id=""tip""><div id=""tipName"" class=""tipn""></div><div id=""tipDesc"" class=""tipd""></div></div>
   </div>
 </body>
@@ -51,10 +53,11 @@ body { width: 100%; height: 100%; font-family: __FAMILY__; color: #ffffff; }
               0 8px 20px rgba(0,0,0,0.30); }
 #save { left: 50%; top: 27px; margin-left: -278px; }
 #cont { left: 50%; top: 27px; margin-left: 22px; }
-.ico { position: absolute; left: 50%; top: 50%; width: 96px; height: 96px;
-  margin-left: -48px; margin-top: -48px; pointer-events: none; }
-#icoSave { decorator: image(__ICON_SAVE__ contain); }
-#icoCont { decorator: image(__ICON_CONT__ contain); }
+.ico { position: absolute; width: 96px; height: 96px; pointer-events: none; }
+/* 图标放在按钮之外（同级绝对定位），避免 `<button>` 内子元素不生成盒子的风险。
+   按钮 #save 左边 682、#cont 左边 982，256 宽；图标 96 居中 → 左 762 / 1062，上 107。 */
+#icoSave { left: 50%; top: 107px; margin-left: -198px; decorator: image(__ICON_SAVE__ contain); }
+#icoCont { left: 50%; top: 107px; margin-left: 102px;  decorator: image(__ICON_CONT__ contain); }
 /* tooltip：跟随鼠标，超出屏幕自动收进去（与暂停菜单同一套） */
 #tip { position: absolute; left: 0; top: 0; width: 250px; padding: 10px 12px; border-radius: 12px;
   background-color: rgba(10,12,18,0.90); opacity: 0; pointer-events: none;

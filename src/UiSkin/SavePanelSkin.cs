@@ -158,14 +158,16 @@ namespace CuRmlGUI.UiSkin
         {
             byte[] rgba = IconAssets.Load(name);
             int size = IconAssets.SizeOf(name);
-            if (rgba != null) _view.RegisterTexture("icon:" + name, size, size, rgba);
+            bool ok = rgba != null && _view.RegisterTexture("icon:" + name, size, size, rgba);
+            Log?.LogInfo("[CuRmlGUI] save icon " + name + " " + size + "x" + size + " ok=" + ok);
         }
 
         private void BuildDocument()
         {
             string rml, css;
             SavePanelDocument.Build("icon:saveicon", "icon:playicon", _family, out rml, out css);
-            _view.LoadDocument(rml, css);
+            bool ok = _view.LoadDocument(rml, css);
+            Log?.LogInfo("[CuRmlGUI] save doc loaded=" + ok + " family=" + _family);
 
             var glass = _view.EnableGpuGlass(new[] { "save", "cont" });
             glass.CornerRadius = 28;
