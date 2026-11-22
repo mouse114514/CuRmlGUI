@@ -306,6 +306,8 @@ namespace CuRmlGUI.UiSkin
             glass.CornerRadius = 300;
             glass.RefractionPixels = 10f;
             glass.BlurStepPixels = 1.4f;
+            // 暂停期间世界完全静止：显式开启「静止源」优化，高斯只算一次。
+            glass.StaticSource = true;
             glass.MarkSourceDirty();
 
             _lastText = "";

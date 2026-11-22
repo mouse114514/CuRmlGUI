@@ -69,6 +69,16 @@ namespace CuRmlGUI.Render
         public bool Visible { get; set; } = true;
 
         /// <summary>
+        /// 「画面是静止的」优化（默认 <b>false</b>）：开启后，抓屏与模糊只在
+        /// <see cref="MarkSourceDirty"/> 之后重算一次，之后复用结果 —— 适合暂停菜单这类
+        /// 世界完全不动的场景，能省掉每帧抓屏 + 高斯。
+        ///
+        /// <para>**只有调用方确认背景静止时才应开启**：开启期间背景变化不会反映到玻璃上
+        /// （HUD/演示页等动态场景必须保持默认 false）。</para>
+        /// </summary>
+        public bool StaticSource { get; set; }
+
+        /// <summary>
         /// 呈现缩放（以屏幕中心为原点，1 = 原尺寸）。只影响绘制时的投影矩阵，
         /// 不重算抓屏/高斯 —— 入场缩放动画可以每帧改它而几乎没有成本。
         /// </summary>
@@ -216,9 +226,18 @@ namespace CuRmlGUI.Render
         public void Capture()
         {
             if (!Visible) return;
-            // 暂停期间世界不动：抓屏/模糊只做一次，之后每帧只重画遮罩网格。
-            if (_captured && !_sourceDirty) return;
+
             EnsureTargets();
+            int w = Mathf.Max(1, Screen.width), h = Mathf.Max(1, Screen.height);
+            if (_w != w || _h != h)
+            {
+                MarkSourceDirty();
+                EnsureTargets();
+            }
+
+            // 静止源优化：只有调用方显式打开 StaticSource 时，才允许「抓一次就不再抓」。
+            // 默认每帧都抓 —— 库不能假设调用方的背景是静止的（HUD/演示页/其它模组）。
+            if (StaticSource && _captured && !_sourceDirty) return;
 
             if (SourceTexture != null)
             {
@@ -231,11 +250,10 @@ namespace CuRmlGUI.Render
             _captured = true;
         }
 
-        /// <summary>来源变了（新一次暂停、窗口尺寸变化）才需要重算抓屏与高斯。</summary>
+        /// <summary>来源变了（重新抓屏并重算模糊）。</summary>
         public void MarkSourceDirty()
         {
             _sourceDirty = true;
-            _captured = false;
             _ready = false;
         }
 
@@ -246,7 +264,10 @@ namespace CuRmlGUI.Render
         {
             // 还没有抓屏时模糊的是未初始化的 RT：跳过，等第一次 Capture 之后再做。
             if (!Visible || _blitMat == null || !_captured) return;
-            if (_ready && !_sourceDirty) return;   // 世界没变：模糊结果可以直接复用
+
+            // 同上：只有 StaticSource 才复用上一次的模糊结果。
+            if (StaticSource && _ready && !_sourceDirty) return;
+
             EnsureTargets();
 
             var prev = RenderTexture.active;
@@ -338,6 +359,33 @@ namespace CuRmlGUI.Render
                 GL.PopMatrix();
                 GL.sRGBWrite = prevSrgb;
             }
+        }
+
+
+        /// <summary>诊断：抓屏/模糊后各 RT 的平均亮度（0~1）。全 0 = 抓到了黑图。</summary>
+        public string DescribeSource()
+        {
+            if (_screen == null || _glass == null) return "rt=null";
+            return "screen rgb=" + Avg(_screen) + " glass rgb=" + Avg(_glass) + " ready=" + _ready + " captured=" + _captured + " dirty=" + _sourceDirty;
+        }
+
+        private static string Avg(RenderTexture rt)
+        {
+            var prev = RenderTexture.active;
+            try
+            {
+                RenderTexture.active = rt;
+                var tex = new Texture2D(8, 8, TextureFormat.RGBA32, false, false);
+                tex.ReadPixels(new Rect(0, 0, 8, 8), 0, 0);
+                tex.Apply();
+                var px = tex.GetPixels32();
+                float r = 0, g = 0, b = 0;
+                for (int i = 0; i < px.Length; i++) { r += px[i].r; g += px[i].g; b += px[i].b; }
+                int n = px.Length * 255;
+                UnityEngine.Object.Destroy(tex);
+                return (r / n).ToString("0.000") + "/" + (g / n).ToString("0.000") + "/" + (b / n).ToString("0.000");
+            }
+            finally { RenderTexture.active = prev; }
         }
 
         // ------------------------------------------------------------------ 模糊

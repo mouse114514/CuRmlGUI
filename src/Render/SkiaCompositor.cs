@@ -1660,17 +1660,18 @@ namespace CuRmlGUI.Render
             var top = GetTopLayer();
             if (top == null) return 0;
 
-            // 关键：RmlUi 生成 box-shadow 时把 scissor 设成 <texture_dimensions>，但 RenderManager
-            // 会把它裁到窗口大小；若阴影纹理比窗口大（面板泛光 1130 > 1080），纹理就被裁成非正方形，
-            // 而 RmlUi 仍按正方形采样 → 面板和泛光被拉成椭圆。
-            // 这里把输出补成正方形（内容贴左上角，多出来的部分透明）；被裁掉的边本来就在屏幕外，看不出来。
+            // 纹理尺寸必须**严格等于** RmlUi 认为的尺寸：CallbackTextureInterface 用
+            //   GetScissorRegion()（= 被窗口裁剪后的 scissor）
+            // 写入 texture dimensions，UV 就是按这个尺寸归一化的。
+            // 以前这里把它补成了正方形（side = max(w,h)），内容只占左上角 w×h，
+            // 于是 v∈[0,1] 被映射到 0..side，阴影纹理被纵向压缩/偏移 —— 非方形卡片
+            // （日历、电量、控制中心）的光影就全体变形错位。绝对不能再补方。
             SKRect region = _scissorEnabled
                 ? _scissor
                 : new SKRect(0, 0, Width, Height);
             if (region.Width < 1f || region.Height < 1f) return 0;
 
-            int side = (int)Math.Round(Math.Max(region.Width, region.Height));
-            var img = GetRawRegionSnapshot(top, region, side);
+            var img = GetRawRegionSnapshot(top, region);
             if (img == null) return 0;
 
             // 用纹理句柄空间存储；RmlUi 后续用该句柄在 RenderGeometry 中引用。

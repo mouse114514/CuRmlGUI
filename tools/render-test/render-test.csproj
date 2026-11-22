@@ -41,6 +41,7 @@
     <Compile Include="ShadowFlipTest.cs" />
     <Compile Include="PartialUpdateTest.cs" />
     <Compile Include="SavePanelTest.cs" />
+    <Compile Include="BoxShadowShapeTest.cs" />
     <Compile Include="ThemeTest.cs" />
     <Compile Include="ReflectDump.cs" />
     <Compile Include="..\..\src\Native\NativeMethods.cs" Link="NativeMethods.cs" />

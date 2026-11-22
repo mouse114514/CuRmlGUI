@@ -2,6 +2,7 @@ using System;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
+using UnityEngine;
 
 namespace CuRmlGUI
 {
@@ -56,6 +57,9 @@ namespace CuRmlGUI
 
             var saveSkin = gameObject.AddComponent<UiSkin.SavePanelSkin>();
             saveSkin.Log = Logger;
+
+            var demo = gameObject.AddComponent<Presentation.LiquidGlassDemo>();
+            demo.Init(KeyCode.F1, 1f, Logger, false, true);
         }
 
         private static string Utf8Version()

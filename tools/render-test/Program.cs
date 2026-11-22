@@ -240,6 +240,9 @@ namespace CuRmlGUI.RenderTest
             // 库级回归：flipY 下 box-shadow 不能出现偏移副本。
             s_failures += ShadowFlipTest.Run(flip, font, family);
 
+            // 非方形元素的外阴影不能被压扁/偏移。
+            s_failures += BoxShadowShapeTest.Run(flip, font, family);
+
             // SaveMenu（保存并离开/继续）黄金图。
             s_failures += SavePanelTest.Run(flip, font, family);
 
