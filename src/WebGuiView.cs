@@ -509,7 +509,7 @@ select selectbox option:hover {
 
             var full = new Rect(0, 0, Screen.width, Screen.height);
             var dst = full;
-            if (scale < 0.999f)
+            if (Mathf.Abs(scale - 1f) > 0.0005f)
             {
                 float w = Screen.width * scale, h = Screen.height * scale;
                 dst = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
@@ -535,6 +535,7 @@ select selectbox option:hover {
                 {
                     _glass.Capture();
                     _glass.PresentScale = scale;
+                    _glass.PresentAlpha = alpha;
                     _glass.Draw();   // 抓屏之后画玻璃网格（位于 UI 纹理之下）
                 }
                 catch (Exception e)

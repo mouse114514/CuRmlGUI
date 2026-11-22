@@ -74,6 +74,9 @@ namespace CuRmlGUI.Render
         /// </summary>
         public float PresentScale { get; set; } = 1f;
 
+        /// <summary>呈现不透明度（入场/退场淡入淡出；只改材质颜色，不重算高斯）。</summary>
+        public float PresentAlpha { get; set; } = 1f;
+
         /// <summary>是否可用（shader 缺失时会被禁用）。</summary>
         public bool IsAvailable => _material != null;
 
@@ -300,6 +303,7 @@ namespace CuRmlGUI.Render
             }
 
             _material.SetTexture("_MainTex", _glass);
+            _material.SetColor("_Color", new Color(1f, 1f, 1f, Mathf.Clamp01(PresentAlpha)));
 
             float s = PresentScale;
             if (s <= 0.001f) return;
@@ -312,9 +316,9 @@ namespace CuRmlGUI.Render
                 // Linear 色彩空间下必须显式打开，否则线性值直接写进 sRGB 后备缓冲 → 整体变暗。
                 GL.sRGBWrite = true;
                 float sw = Screen.width, sh = Screen.height;
-                if (s < 0.999f)
+                if (Mathf.Abs(s - 1f) > 0.0005f)
                 {
-                    // 以屏幕中心缩放：把屏幕坐标映射到更小的区域（与 UI 纹理的 quad 完全一致）。
+                    // 以屏幕中心缩放：把屏幕坐标映射到对应区域（与 UI 纹理的 quad 完全一致）。
                     float hw = sw * 0.5f * s, hh = sh * 0.5f * s;
                     GL.LoadPixelMatrix(sw * 0.5f - hw, sw * 0.5f + hw, sh * 0.5f + hh, sh * 0.5f - hh);
                 }

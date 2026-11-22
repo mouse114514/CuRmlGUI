@@ -126,16 +126,18 @@ namespace CuRmlGUI.UiSkin
 
             bool settings = ph.isPaused && IsSettingsOpen();
 
-            // 入场/退场动画完全在呈现层完成（整体缩放 + 黑幕淡入），**不触发任何文档重绘**。
-            // 方向「从大往小砸入」：起始 1.55 倍，二次缓出落到 1 倍。
+            // 入场/退场动画完全在呈现层完成（整体缩放 + 淡入淡出），**不触发任何文档重绘**。
+            // 方向「从大往小砸入」：起始 1.55 倍，二次缓出落到 1 倍；
+            // 退场是反向（放大着淡出），alpha 用 p 保证 p→0 时不会在 1.55 倍上硬消失。
             float k = 1f - p;
             float scale = 1f + 0.55f * k * k;
+            float alpha = Mathf.Clamp01(p * 2f);
 
             // 设置页打开时：暂停页（玻璃 / 面板 / 黑幕）全部让位，
             // 黑幕交还原版 PauseHandler.background（见 HideNative），不再由我们盖在设置页之上。
             Action interlude = settings ? null : (Action)(() => DrawDim(DimAlpha * global::Utils.InOutCubic(p)));
 
-            _view.PresentOnGui(-1000, 1f, scale, interlude);
+            _view.PresentOnGui(-1000, alpha, scale, interlude);
 
             // 鼠标镜面高光：走 GPU blit，不经过 RmlUi 文档（否则鼠标一动物理上就在全屏重绘）
             if (!settings && p > 0.995f)
