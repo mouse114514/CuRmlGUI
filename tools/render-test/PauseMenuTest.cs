@@ -36,7 +36,7 @@ namespace CuRmlGUI.RenderTest
             // 与游戏一致的路径：把内嵌图标按源名注册，文档里只写 icon:xxx（不读文件、不解码）。
             RegisterIcons();
             string rml, css;
-            PauseMenuDocument.Build("icon:settings", "icon:suicide", "icon:return", family ?? "", "transparent", out rml, out css);
+            PauseMenuDocument.Build("icon:settings", "icon:suicide", "icon:return", family ?? "", out rml, out css);
 
             // 黄金图。
             Render(rml, css, fontPath, "pause-golden.png", flipY: flip);

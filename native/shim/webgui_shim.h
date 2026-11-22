@@ -240,6 +240,9 @@ WG_API int  wg_load_font(WG_Context* ctx, const char* path);
 /* 按元素 id 设置其文本内容（HTML 转义后写入 inner RML）。返回 1=找到并设置。 */
 WG_API int  wg_set_element_text(WG_Context* ctx, const char* id, const char* text);
 
+/* 按 id 设置一个 RCSS 属性（动效用：尺寸/圆角/字体大小等）。value 为空则移除该属性。 */
+WG_API int  wg_set_element_property(WG_Context* ctx, const char* id, const char* property, const char* value);
+
 /* ---- 帧 ---- */
 WG_API int  wg_update(WG_Context* ctx); /* 推进 RmlUi 一帧（内部仅在脏时排版）。
                                           RmlUi 6.3 的 Context::Update() 无条件返回 true，

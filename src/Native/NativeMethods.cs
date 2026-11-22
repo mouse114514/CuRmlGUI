@@ -229,6 +229,9 @@ namespace CuRmlGUI.Native
         [DllImport(Dll, CallingConvention = Cc)]
         public static extern int wg_set_element_text(IntPtr ctx, byte[] id, byte[] text);
 
+        [DllImport(Dll, CallingConvention = Cc)]
+        public static extern int wg_set_element_property(IntPtr ctx, byte[] id, byte[] property, byte[] value);
+
         // ------------------------------------------------------------------ 帧
         [DllImport(Dll, CallingConvention = Cc)]
         public static extern int wg_update(IntPtr ctx);

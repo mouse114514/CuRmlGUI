@@ -843,6 +843,23 @@ int wg_set_element_text(WG_Context* ctx, const char* id, const char* text)
     return 1;
 }
 
+// 按 id 设置一个 RCSS 属性（用于每帧驱动的动效：尺寸/圆角/透明度/字体大小）。
+// value 为 null 或空串时移除该属性（回到样式表里的值）。
+int wg_set_element_property(WG_Context* ctx, const char* id, const char* property, const char* value)
+{
+    if (!ctx || !ctx->ctx || !id || !property) return 0;
+    ElementDocument* doc = ctx->doc;
+    if (!doc) return 0;
+    Element* el = doc->GetElementById(String(id));
+    if (!el) return 0;
+
+    if (value && *value)
+        el->SetProperty(String(property), String(value));
+    else
+        el->RemoveProperty(String(property));
+    return 1;
+}
+
 int wg_update(WG_Context* ctx)
 {
     if (!ctx || !ctx->ctx) return 0;

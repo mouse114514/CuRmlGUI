@@ -8,14 +8,17 @@ namespace CuRmlGUI.UiSkin
 {
     /// <summary>
     /// 暂停菜单替代（规范 CuRmlGUI API + 纯 RML/CSS）：
-    ///   view.LoadDocument(rml, css)            ← 纯网页（含 tooltip）
-    ///   view.EnableGpuGlass([...]).CornerRadius = 300
-    ///   view.Update / PresentOnGui / MouseDown / ElementEvent
+    ///   view.LoadDocument(rml, css) / EnableGpuGlass / Update / PresentOnGui / ElementEvent
     /// <para>
-    /// **位置**取自 Prefab（左/中/右三个固定槽位：(-240,-349)/(0,-421.2)/(240,-349)，120×120）；
-    /// **功能与槽位的对应**不靠子物体名字猜，而是读每个按钮自己的 <c>Button.onClick</c> 目标方法：
-    /// Skin 用「Settings / TryTogglePause / TryQuit」反推图标，点击也回投到同一个按钮。
-    /// （Prefab 里子物体叫 Return/Suicide/Settings，但实际贴图与位置并不对应，靠名字会做反。）
+    /// **位置**取自 Prefab 的 RectTransform（anchoredPosition），**不做**固定写死：
+    /// 左/中/右三个槽位由 x 坐标判定；每个槽位是哪个功能由该按钮自己的
+    /// <c>Button.onClick.GetPersistentMethodName(0)</c>（Settings / TryQuit / TryTogglePause）反推。
+    /// （Prefab 里子物体叫 Return/Suicide/Settings，但名字和实际贴图/位置并不对应，按名字会做反。）
+    /// </para>
+    /// <para>
+    /// **入场动效**逐帧按 <c>PauseHandler.pauseProgress</c> 复现原版：按钮 InOutQuint 缩放 + 位移，
+    /// 面板 OutCubic 缩放，黑幕 InOutCubic 淡入。用改宽度/圆角/外边距（而不是 transform）实现，
+    /// 让 GPU 磨砂网格（读元素盒）跟着一起缩放。
     /// </para>
     /// </summary>
     public sealed class PauseMenuSkin : MonoBehaviour
@@ -26,6 +29,9 @@ namespace CuRmlGUI.UiSkin
         {
             public RectTransform Rect;
             public Button Button;
+            public int ListIndex;
+            public float BaseX;          // Prefab anchoredPosition.x（相对中心，右为正）
+            public float BaseY;          // Prefab anchoredPosition.y（上为正）→ CSS 用 -BaseY
             public string Method = "";
             public string Icon = "";
             public string TipName;
@@ -38,6 +44,7 @@ namespace CuRmlGUI.UiSkin
         private int _w, _h;
         private string _lastText = "";
         private int _lastQuitPressed = -1;
+        private float _appliedProgress = -1f;
         private bool _loggedOnce;
         private readonly Slot[] _slots = new Slot[3];       // 0=左 1=中 2=右
         private readonly string[] _tipCache = new string[6];
@@ -49,7 +56,7 @@ namespace CuRmlGUI.UiSkin
         private void Update()
         {
             var ph = global::PauseHandler.main;
-            if (ph == null || !ph.isPaused) return;
+            if (ph == null || !ph.isPaused) { _appliedProgress = -1f; return; }
 
             if (!_loaded) Init();
             if (_view == null) return;
@@ -63,10 +70,12 @@ namespace CuRmlGUI.UiSkin
             // 设置页打开时必须停止绘制暂停页，否则会挡在设置页前面。
             if (IsSettingsOpen()) return;
 
-            if (!_loggedOnce) { _loggedOnce = true; LogSlots(ph); }
+            if (!_loggedOnce) { _loggedOnce = true; LogSlots(); }
             SyncQuitTint(ph);
             SyncTooltips();
             UpdateText(ph);
+            ApplyProgress(ph.pauseProgress);
+
             try { _view.Update(); ForwardMouse(); } catch (Exception e) { Log?.LogError("[CuRmlGUI] PauseMenuSkin: " + e); }
         }
 
@@ -74,7 +83,7 @@ namespace CuRmlGUI.UiSkin
         {
             if (_view == null) return;
             var ph = global::PauseHandler.main;
-            if (ph == null || !ph.isPaused || IsSettingsOpen()) return;
+            if (ph == null || !ph.isPaused || ph.pauseProgress <= 0.001f || IsSettingsOpen()) return;
             _view.PresentOnGui();
         }
 
@@ -98,21 +107,31 @@ namespace CuRmlGUI.UiSkin
 
             ResolveSlots(ph);
             ResolveTooltips(ph);
-            for (int i = 0; i < _slots.Length; i++)
-            {
-                if (_slots[i] != null && !string.IsNullOrEmpty(_slots[i].Icon))
-                    RegisterIcon(_slots[i].Icon);
-            }
+            RegisterAllIcons();
 
+            _appliedProgress = -1f;
             BuildDocument();
             _loaded = true;
             Log?.LogInfo("[CuRmlGUI] Pause menu replaced (LoadDocument + EnableGpuGlass).");
         }
 
-        /// <summary>
-        /// 把 Prefab 的三个按钮按 **x 位置**归到左/中/右槽位，再读各自的 onClick 方法名确认功能。
-        /// 这样即使 Prefab 子物体名字与贴图不一致，也不会把设置和返回做反。
-        /// </summary>
+        private void RegisterAllIcons()
+        {
+            // 自爆 5 段着色（等价原版给 Image 换 color），别的都是单张。
+            for (int i = 0; i <= 4; i++) RegisterIcon("suicide" + i);
+            RegisterIcon("return");
+            RegisterIcon("settings");
+            RegisterIcon("exit");
+            RegisterIcon("suicide");
+        }
+
+        private bool RegisterIcon(string name)
+        {
+            byte[] rgba = IconAssets.Load(name);
+            return rgba != null && _view.RegisterTexture("icon:" + name, IconAssets.Size, IconAssets.Size, rgba);
+        }
+
+        /// <summary>把 Prefab 的三个按钮按 x 归到左/中/右槽位，并读各自的 onClick 方法名确认功能。</summary>
         private void ResolveSlots(global::PauseHandler ph)
         {
             for (int i = 0; i < _slots.Length; i++) _slots[i] = null;
@@ -127,73 +146,18 @@ namespace CuRmlGUI.UiSkin
                 if (slot < 0 || _slots[slot] != null) continue;
 
                 var btn = rt.GetComponent<Button>();
-                var tip = rt.GetComponent<global::UITooltip>();
-                if (tip == null) tip = rt.GetComponentInChildren<global::UITooltip>(true);
                 var s = new Slot
                 {
                     Rect = rt,
                     Button = btn,
+                    ListIndex = i,
+                    BaseX = rt.anchoredPosition.x,
+                    BaseY = rt.anchoredPosition.y,
                     Method = PersistentMethod(btn),
-                    TipName = tip != null ? tip.tipName : "",
-                    TipDesc = tip != null ? tip.tipDesc : "",
                 };
                 s.Icon = IconForMethod(s.Method);
-                if (string.IsNullOrEmpty(s.Icon)) s.Icon = i == 0 ? "return" : (i == 2 ? "settings" : "suicide");
+                if (string.IsNullOrEmpty(s.Icon)) s.Icon = slot == 0 ? "settings" : (slot == 2 ? "return" : "suicide");
                 _slots[slot] = s;
-            }
-        }
-
-        /// <summary>
-        /// tooltip 组件不一定挂在按钮本身：这里先在 pauseContainer 里把所有 UITooltip 列一遍写日志，
-        /// 再按「世界坐标最近」把它们挂到三个槽位上（原版 tooltip 与按钮同位置）。
-        /// </summary>
-        private void ResolveTooltips(global::PauseHandler ph)
-        {
-            if (ph == null || ph.pauseContainer == null) return;
-
-            global::UITooltip[] all = null;
-            try { all = ph.pauseContainer.GetComponentsInChildren<global::UITooltip>(true); }
-            catch { }
-
-            if (all != null && all.Length > 0)
-            {
-                var sb = new System.Text.StringBuilder("[CuRmlGUI] UITooltip found=" + all.Length);
-                for (int i = 0; i < all.Length && i < 6; i++)
-                {
-                    var t = all[i];
-                    if (t == null) continue;
-                    var parent = t.transform.parent;
-                    sb.Append(" | " + t.name + "<" + (parent != null ? parent.name : "?") + ">@("
-                        + (int)t.transform.position.x + "," + (int)t.transform.position.y + ")"
-                        + " name='" + (t.tipName ?? "") + "'");
-                }
-                Log?.LogInfo(sb.ToString());
-
-                for (int i = 0; i < 3; i++)
-                {
-                    var s = _slots[i];
-                    if (s == null || s.Rect == null) continue;
-                    if (!string.IsNullOrEmpty(s.TipName)) continue;
-
-                    global::UITooltip best = null;
-                    float bestDist = float.MaxValue;
-                    Vector3 p = s.Rect.position;
-                    foreach (var t in all)
-                    {
-                        if (t == null) continue;
-                        float d = (t.transform.position - p).sqrMagnitude;
-                        if (d < bestDist) { bestDist = d; best = t; }
-                    }
-                    if (best != null && bestDist <= 100f * 100f)
-                    {
-                        s.TipName = best.tipName;
-                        s.TipDesc = best.tipDesc;
-                    }
-                }
-            }
-            else
-            {
-                Log?.LogInfo("[CuRmlGUI] UITooltip not found under pauseContainer");
             }
         }
 
@@ -232,51 +196,43 @@ namespace CuRmlGUI.UiSkin
             return world != null && world.biomeOverride == global::WorldGeneration.OverrideSceneType.Tutorial;
         }
 
+        /// <summary>中间按钮当前该显示哪张图（含自爆的 5 段着色）。</summary>
+        private string MiddleIcon()
+        {
+            var s = _slots[1];
+            if (s == null) return "icon:suicide";
+            if (s.Method.IndexOf("TryQuit", StringComparison.Ordinal) >= 0)
+            {
+                if (IsTutorial()) return "icon:exit";
+                return "icon:suicide" + Mathf.Clamp(_lastQuitPressed, 0, 4);
+            }
+            return "icon:" + s.Icon;
+        }
+
         private string IconAt(int slot)
         {
+            if (slot == 1) return MiddleIcon();
             var s = _slots[slot];
-            if (s == null) return "icon:return";
-            return "icon:" + s.Icon;
+            return s == null ? "icon:return" : "icon:" + s.Icon;
         }
 
         private void BuildDocument()
         {
-            // 中间按钮的教程态会换图标，这里按当前世界状态刷新一次。
-            var middle = _slots[1];
-            if (middle != null && middle.Method.IndexOf("TryQuit", StringComparison.Ordinal) >= 0)
-                middle.Icon = IsTutorial() ? "exit" : "suicide";
-
             string rml, css;
-            PauseMenuDocument.Build(IconAt(0), IconAt(1), IconAt(2), _family,
-                QuitTint(_lastQuitPressed), out rml, out css);
+            PauseMenuDocument.Build(IconAt(0), IconAt(1), IconAt(2), _family, out rml, out css);
             _view.LoadDocument(rml, css);
 
             // 库自带的 GPU 液态玻璃（磨砂 + 圆角网格）。CornerRadius=300：600×600→300(圆)，120×120→60(圆，clamp)。
             var glass = _view.EnableGpuGlass(new[] { "panel", "left", "middle", "right" });
             glass.CornerRadius = 300;
 
-            // 重建后文本要重新灌一遍。
+            // 重建后文本/几何都要重新灌一遍。
             _lastText = "";
             for (int i = 0; i < _tipCache.Length; i++) _tipCache[i] = null;
+            _appliedProgress = -1f;
         }
 
-        private bool RegisterIcon(string name)
-        {
-            byte[] rgba = IconAssets.Load(name);
-            return rgba != null && _view.RegisterTexture("icon:" + name, IconAssets.Size, IconAssets.Size, rgba);
-        }
-
-        /// <summary>原版点「放弃」时给的红色递进（PauseHandler.TryQuit 里的 Image.color）。</summary>
-        private static string QuitTint(int timesPressed)
-        {
-            if (timesPressed <= 0) return "transparent";
-            if (timesPressed == 1) return "rgba(255,204,204,0.35)";
-            if (timesPressed == 2) return "rgba(255,128,128,0.45)";
-            if (timesPressed == 3) return "rgba(255,0,0,0.55)";
-            return "rgba(77,0,0,0.65)";
-        }
-
-        /// <summary>点击「放弃」后颜色要跟着 timesQuitPressed 变，靠重建文档换 CSS。</summary>
+        /// <summary>自爆按钮的 5 段着色：原版给 Image 换 color，这里换对应的着色贴图。</summary>
         private void SyncQuitTint(global::PauseHandler ph)
         {
             if (ph.timesQuitPressed == _lastQuitPressed) return;
@@ -284,7 +240,113 @@ namespace CuRmlGUI.UiSkin
             BuildDocument();
         }
 
-        /// <summary>tooltip 文案直接读原版 UITooltip（游戏自己会改 tipName/tipDesc，4 段文案不用写死）。</summary>
+        // ------------------------------------------------------------------ 入场动效
+
+        private static float InCubic(float t) { t = Mathf.Clamp01(t); return t * t * t; }
+        private static float InQuint(float t) { t = Mathf.Clamp01(t); float t2 = t * t; return t2 * t2 * t; }
+        private static float OutCubic(float t) => 1f - InCubic(1f - Mathf.Clamp01(t));
+        private static float InOutCubic(float t)
+            => t < 0.5f ? InCubic(t * 2f) * 0.5f : 1f - InCubic((1f - t) * 2f) * 0.5f;
+        private static float InOutQuint(float t)
+            => t < 0.5f ? InQuint(t * 2f) * 0.5f : 1f - InQuint((1f - t) * 2f) * 0.5f;
+
+        /// <summary>
+        /// 完全复刻 PauseHandler.Update 的入场动效：
+        ///   background.alpha = InOutCubic(p)
+        ///   center.scale     = OutCubic(p)
+        ///   button[i].scale  = InOutQuint(clamp01(p + i*0.1))
+        ///   button[i].pos    = base * (0.5 + ease*0.5)   （x 用 OutCubic，y 用 InOutCubic）
+        /// </summary>
+        private void ApplyProgress(float p)
+        {
+            p = Mathf.Clamp01(p);
+            if (Mathf.Abs(p - _appliedProgress) < 0.001f) return;
+            _appliedProgress = p;
+
+            _view.SetElementProperty("bg", "background-color",
+                "rgba(0,0,0," + F(InOutCubic(p) * 0.35f) + ")");
+
+            float panelScale = OutCubic(p);
+            SetCircle("panel", 0f, 0f, 600f, panelScale);
+            _view.SetElementProperty("ptext", "font-size", F(Mathf.Max(1f, 22f * panelScale)) + "px");
+
+            for (int slot = 0; slot < 3; slot++)
+            {
+                var s = _slots[slot];
+                if (s == null) continue;
+
+                // 原版按 buttons 列表顺序递增 0.1 的延迟。
+                float q = Mathf.Clamp01(p + s.ListIndex * 0.1f);
+                float scale = InOutQuint(q);
+                float fx = 0.5f + OutCubic(q) * 0.5f;
+                float fy = 0.5f + InOutCubic(q) * 0.5f;
+
+                SetCircle(SlotIds[slot], s.BaseX * fx, -s.BaseY * fy, 120f, scale);
+            }
+        }
+
+        /// <summary>以「中心点 + 直径」定位一个圆（改宽高/圆角/外边距，让 GPU 磨砂跟着缩放）。</summary>
+        private void SetCircle(string id, float centerX, float centerY, float baseSize, float scale)
+        {
+            float size = Mathf.Max(1f, baseSize * Mathf.Max(0.001f, scale));
+            _view.SetElementProperty(id, "width", F(size) + "px");
+            _view.SetElementProperty(id, "height", F(size) + "px");
+            _view.SetElementProperty(id, "border-radius", F(size * 0.5f) + "px");
+            _view.SetElementProperty(id, "margin-left", F(centerX - size * 0.5f) + "px");
+            _view.SetElementProperty(id, "margin-top", F(centerY - size * 0.5f) + "px");
+        }
+
+        private static string F(float v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+        // ------------------------------------------------------------------ tooltip / 文本 / 点击
+
+        private void ResolveTooltips(global::PauseHandler ph)
+        {
+            if (ph == null || ph.pauseContainer == null) return;
+
+            global::UITooltip[] all = null;
+            try { all = ph.pauseContainer.GetComponentsInChildren<global::UITooltip>(true); }
+            catch { }
+
+            if (all == null || all.Length == 0) return;
+
+            var sb = new System.Text.StringBuilder("[CuRmlGUI] UITooltip found=" + all.Length);
+            for (int i = 0; i < all.Length && i < 6; i++)
+            {
+                var t = all[i];
+                if (t == null) continue;
+                var parent = t.transform.parent;
+                sb.Append(" | " + t.name + "<" + (parent != null ? parent.name : "?") + ">@("
+                    + (int)t.transform.position.x + "," + (int)t.transform.position.y + ")"
+                    + " name='" + (t.tipName ?? "") + "'");
+            }
+            Log?.LogInfo(sb.ToString());
+
+            for (int i = 0; i < 3; i++)
+            {
+                var s = _slots[i];
+                if (s == null || s.Rect == null) continue;
+
+                var own = s.Rect.GetComponent<global::UITooltip>();
+                if (own != null) { s.TipName = own.tipName; s.TipDesc = own.tipDesc; continue; }
+
+                global::UITooltip best = null;
+                float bestDist = float.MaxValue;
+                Vector3 p = s.Rect.position;
+                foreach (var t in all)
+                {
+                    if (t == null) continue;
+                    float d = (t.transform.position - p).sqrMagnitude;
+                    if (d < bestDist) { bestDist = d; best = t; }
+                }
+                if (best != null && bestDist <= 100f * 100f)
+                {
+                    s.TipName = best.tipName;
+                    s.TipDesc = best.tipDesc;
+                }
+            }
+        }
+
         private void SyncTooltips()
         {
             for (int i = 0; i < 3; i++)
@@ -294,7 +356,6 @@ namespace CuRmlGUI.UiSkin
 
                 // 每帧重新读：TryQuit/ResetQuitPressed 会改写这两个字段。
                 var tip = s.Rect != null ? s.Rect.GetComponent<global::UITooltip>() : null;
-                if (tip == null && s.Rect != null) tip = s.Rect.GetComponentInChildren<global::UITooltip>(true);
                 if (tip != null) { s.TipName = tip.tipName; s.TipDesc = tip.tipDesc; }
 
                 SetTipText(i, s.TipName, s.TipDesc);
@@ -318,7 +379,7 @@ namespace CuRmlGUI.UiSkin
             }
         }
 
-        private void LogSlots(global::PauseHandler ph)
+        private void LogSlots()
         {
             var sb = new System.Text.StringBuilder("[CuRmlGUI] slots:");
             for (int i = 0; i < 3; i++)
@@ -327,21 +388,29 @@ namespace CuRmlGUI.UiSkin
                 sb.Append(" " + SlotIds[i] + "=");
                 if (s == null) { sb.Append("(none)"); continue; }
                 sb.Append(s.Method.Length > 0 ? s.Method : "?");
-                sb.Append("/" + s.Icon);
-                if (s.Rect != null) sb.Append("@(" + s.Rect.anchoredPosition.x + "," + s.Rect.anchoredPosition.y + ")");
+                sb.Append("/" + s.Icon + "#" + s.ListIndex);
+                sb.Append("@(" + s.BaseX + "," + s.BaseY + ")");
                 sb.Append(" tip='" + (s.TipName ?? "") + "'");
             }
             Log?.LogInfo(sb.ToString());
-            if (ph != null) Log?.LogInfo("[CuRmlGUI] timesQuitPressed=" + ph.timesQuitPressed);
         }
 
-        /// <summary>只隐藏原生暂停菜单的绘制（针对 pauseContainer，不扫描）。</summary>
+        /// <summary>
+        /// 只隐藏原生暂停菜单的绘制，并让它**不再接收点击**。
+        /// 否则点击会同时触发原版按钮和我们代理的 onClick（自爆会一次点两下）。
+        /// </summary>
         private static void HideNative(global::PauseHandler ph)
         {
             var root = ph.pauseContainer;
             if (root == null) return;
+
             var crs = root.GetComponentsInChildren<CanvasRenderer>(true);
             for (int i = 0; i < crs.Length; i++) crs[i].cull = true;
+
+            var group = root.GetComponent<CanvasGroup>();
+            if (group == null) group = root.gameObject.AddComponent<CanvasGroup>();
+            group.blocksRaycasts = false;
+            group.interactable = false;
         }
 
         /// <summary>文字直接取原版 pauseText（运行时动态语录），不写死。</summary>

@@ -324,6 +324,21 @@ select selectbox option:hover {
         }
 
         /// <summary>
+        /// 按 id 设置一个 RCSS 属性（动效用：宽高/圆角/字体大小…）。value 为空则移除该属性。
+        /// 注意：每次调用都会触发样式重算，只在需要逐帧驱动时用。
+        /// </summary>
+        public bool SetElementProperty(string id, string property, string value)
+        {
+            if (_disposed || _ctx == IntPtr.Zero) return false;
+            if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(property)) return false;
+            bool ok = NativeMethods.wg_set_element_property(
+                _ctx, Utf8.ToNullTerminated(id), Utf8.ToNullTerminated(property),
+                Utf8.ToNullTerminated(value ?? string.Empty)) != 0;
+            if (ok) RequestRender();
+            return ok;
+        }
+
+        /// <summary>
         /// 注册一张「内存里的纹理」，供 CSS 里 <c>decorator: image("&lt;source&gt;")</c> 直接引用。
         /// 走这条路就**不读文件、不解码 PNG**，避免游戏内解码器差异（实测某些 PNG 在 Unity 里解码返回 null）。
         /// </summary>

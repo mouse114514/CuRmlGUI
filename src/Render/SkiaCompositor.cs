@@ -1322,12 +1322,17 @@ namespace CuRmlGUI.Render
             var top = GetTopLayer();
             if (top == null) return 0;
 
+            // 关键：RmlUi 生成 box-shadow 时把 scissor 设成 <texture_dimensions>，但 RenderManager
+            // 会把它裁到窗口大小；若阴影纹理比窗口大（面板泛光 1130 > 1080），纹理就被裁成非正方形，
+            // 而 RmlUi 仍按正方形采样 → 面板和泛光被拉成椭圆。
+            // 这里把输出补成正方形（内容贴左上角，多出来的部分透明）；被裁掉的边本来就在屏幕外，看不出来。
             SKRect region = _scissorEnabled
-                ? ClampToViewport(_scissor)
+                ? _scissor
                 : new SKRect(0, 0, Width, Height);
             if (region.Width < 1f || region.Height < 1f) return 0;
 
-            var img = GetRawRegionSnapshot(top, region);
+            int side = (int)Math.Round(Math.Max(region.Width, region.Height));
+            var img = GetRawRegionSnapshot(top, region, side);
             if (img == null) return 0;
 
             // 用纹理句柄空间存储；RmlUi 后续用该句柄在 RenderGeometry 中引用。
@@ -1506,20 +1511,33 @@ namespace CuRmlGUI.Render
         /// 只截取图层在 region 内的原始内容（**不**合成 backdrop）。
         /// 供 SaveLayerAsTexture 使用：官方按 scissor 截取当前图层，纹理尺寸 = 区域尺寸。
         /// </summary>
-        private SKImage GetRawRegionSnapshot(Layer layer, SKRect region)
+        private SKImage GetRawRegionSnapshot(Layer layer, SKRect region, int padTo = 0)
         {
             int lx = (int)Math.Round(region.Left), ly = (int)Math.Round(region.Top);
             int w = Math.Max(1, (int)Math.Round(region.Right - region.Left));
             int h = Math.Max(1, (int)Math.Round(region.Bottom - region.Top));
+            int outW = Math.Max(w, padTo), outH = Math.Max(h, padTo);
             var dst = new SKRect(0, 0, w, h);
             var src = new SKRect(lx, ly, lx + w, ly + h);
 
             if (layer.Surface != null)
             {
-                var ps = AcquireSurface(w, h);
+                var ps = AcquireSurface(outW, outH);
                 using (var full = layer.Surface.Snapshot())
                 using (var paint = new SKPaint())
-                    ps.Surface.Canvas.DrawImage(full, src, dst, paint);
+                {
+                    // flipY：图层表面是 bottom-up，按行翻转取区域，保证纹理内容仍是 top-down。
+                    float sy = _flipY ? (layer.SurfH - (ly + h)) : ly;
+                    var canvas = ps.Surface.Canvas;
+                    canvas.Save();
+                    if (_flipY)
+                    {
+                        canvas.Translate(0, h);
+                        canvas.Scale(1, -1);
+                    }
+                    canvas.DrawImage(full, new SKRect(lx, sy, lx + w, sy + h), dst, paint);
+                    canvas.Restore();
+                }
                 var img = ps.Surface.Snapshot();
                 ReleaseSurface(ps);
                 return img;
@@ -1528,7 +1546,7 @@ namespace CuRmlGUI.Render
             // 基座：共享像素绘制到区域 surface（bottom-up 时在区域内部上下翻转）。
             {
                 _canvas.Flush();
-                var ps = AcquireSurface(w, h);
+                var ps = AcquireSurface(outW, outH);
                 var fullInfo = new SKImageInfo(Width, Height, SKColorType.Rgba8888, SKAlphaType.Premul);
                 using (var full = SKImage.FromPixels(fullInfo, _bitmap.GetPixels(), Width * 4))
                 using (var paint = new SKPaint())
