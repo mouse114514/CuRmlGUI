@@ -83,14 +83,18 @@ namespace CuRmlGUI.RenderTest
             return pass ? 0 : 1;
         }
 
-        /// <summary>顶部黑渐变：按钮上方（渐变顶）明显比屏幕底部更黑（RGB 更接近 0，或 alpha 更高）。</summary>
+        /// <summary>
+        /// 文档里**不能**再画顶部黑渐变：UI 纹理画在磨砂玻璃之上，0.7~1.0 的黑会把磨砂
+        /// 整个盖掉（表现为「按钮完全不透明、没有模糊」）。渐变交给原版 blackGradient
+        /// （UGUI，在玻璃之下）。这里断言那块区域是透明的。
+        /// </summary>
         private static int CheckGradient(SKBitmap bmp)
         {
             // 位图是预乘 RGBA：透明处 RGB 都是 0，只能比 alpha。
             var top = bmp.GetPixel(660, 30);
             var bottom = bmp.GetPixel(660, 1000);
-            bool pass = top.Alpha > bottom.Alpha + 20;
-            Console.WriteLine($"  [{(pass ? "PASS" : "FAIL")}] 顶部黑渐变 alpha top={top.Alpha} bottom={bottom.Alpha}");
+            bool pass = top.Alpha < 16 && bottom.Alpha < 16;
+            Console.WriteLine($"  [{(pass ? "PASS" : "FAIL")}] 文档不覆盖黑渐变 alpha top={top.Alpha} bottom={bottom.Alpha}");
             return pass ? 0 : 1;
         }
     }

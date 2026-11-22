@@ -38,9 +38,7 @@ namespace CuRmlGUI.UiSkin
         private int _w, _h;
         private GameObject _panel;
         private bool _shown;
-        private string _tipNameCache, _tipDescCache;
-        private float _tipOpacity = -1f;
-        private float _tipLeft = float.NaN, _tipTop = float.NaN;
+        private string _capSave = "", _capCont = "", _capSaveD = "", _capContD = "";
 
         private void Update()
         {
@@ -75,7 +73,7 @@ namespace CuRmlGUI.UiSkin
             if (w != _w || h != _h) { _w = w; _h = h; _view.SetSize(w, h, UiScale()); }
 
             HideNative();
-            SyncTooltips();
+            SyncCaptions();
 
             try
             {
@@ -177,17 +175,24 @@ namespace CuRmlGUI.UiSkin
             glass.StaticSource = true;
             glass.MarkSourceDirty();
 
-            _tipNameCache = null;
-            _tipDescCache = null;
-            _tipOpacity = -1f;
-            _tipLeft = _tipTop = float.NaN;
+            _capSave = _capCont = _capSaveD = _capContD = "";
         }
 
         private void HideNative()
         {
             if (_panel == null) return;
-            var crs = _panel.GetComponentsInChildren<CanvasRenderer>(true);
-            for (int i = 0; i < crs.Length; i++) crs[i].cull = true;
+
+            // 只 cull 两个按钮（我们画了替代品）。原版的 blackGradient 必须留着：
+            // 它是 UGUI，画在磨砂玻璃**之下**，既提供顶部暗角，又会被抓进磨砂源里，
+            // 这样面板里的模糊亮度和周围一致。若把它放进文档里画，UI 纹理在玻璃之上，
+            // 整块 0.7~1.0 的黑会把磨砂彻底盖掉（表现为「完全不透明、没有模糊」）。
+            for (int i = 0; i < _slots.Length; i++)
+            {
+                var btn = _slots[i]?.Button;
+                if (btn == null) continue;
+                var crs = btn.GetComponentsInChildren<CanvasRenderer>(true);
+                for (int j = 0; j < crs.Length; j++) crs[j].cull = true;
+            }
 
             var group = _panel.GetComponent<CanvasGroup>();
             if (group == null) group = _panel.AddComponent<CanvasGroup>();
@@ -195,50 +200,24 @@ namespace CuRmlGUI.UiSkin
             group.interactable = false;
         }
 
-        private void SyncTooltips()
+        /// <summary>
+        /// 按钮下方的两行说明，文案直接取原版 <c>UITooltip</c>（已本地化）。
+        /// 原版只有图标，玻璃化后需要文字才像个页面。
+        /// </summary>
+        private void SyncCaptions()
         {
-            int hover = -1;
-            var mp = Input.mousePosition;
-            float mx = mp.x, my = Screen.height - mp.y;
-            float dpi = _view.DpiScale;
-            for (int i = 0; i < _slots.Length; i++)
-            {
-                if (!_view.GetElementRect(SlotIds[i], out var r)) continue;
-                if (mx >= r.x * dpi && mx <= (r.x + r.width) * dpi &&
-                    my >= r.y * dpi && my <= (r.y + r.height) * dpi) { hover = i; break; }
-            }
+            var a = _slots[0];
+            var b = _slots[1];
 
-            if (hover < 0) { SetTipOpacity(0f); return; }
+            string an = a?.Tip != null ? a.Tip.tipName : "";
+            string ad = a?.Tip != null ? a.Tip.tipDesc : "";
+            string bn = b?.Tip != null ? b.Tip.tipName : "";
+            string bd = b?.Tip != null ? b.Tip.tipDesc : "";
 
-            var slot = _slots[hover];
-            SetTipText(slot?.Tip != null ? slot.Tip.tipName : "", slot?.Tip != null ? slot.Tip.tipDesc : "");
-
-            const float tipW = 250f, tipH = 66f;
-            float left = Mathf.Clamp(mx / dpi + 18f, 4f, Mathf.Max(4f, _w / dpi - tipW - 4f));
-            float top = Mathf.Clamp(my / dpi + 18f, 4f, Mathf.Max(4f, _h / dpi - tipH - 4f));
-            if (Mathf.Abs(left - _tipLeft) > 0.5f || Mathf.Abs(top - _tipTop) > 0.5f)
-            {
-                _tipLeft = left;
-                _tipTop = top;
-                _view.SetElementProperty("tip", "left", F(left) + "px");
-                _view.SetElementProperty("tip", "top", F(top) + "px");
-            }
-            SetTipOpacity(1f);
-        }
-
-        private void SetTipOpacity(float a)
-        {
-            if (Mathf.Abs(_tipOpacity - a) < 0.01f) return;
-            _tipOpacity = a;
-            _view.SetElementProperty("tip", "opacity", F(a));
-        }
-
-        private void SetTipText(string name, string desc)
-        {
-            name = name ?? "";
-            desc = desc ?? "";
-            if (_tipNameCache != name) { _tipNameCache = name; _view.SetElementText("tipName", name); }
-            if (_tipDescCache != desc) { _tipDescCache = desc; _view.SetElementText("tipDesc", desc); }
+            if (_capSave != an) { _capSave = an; _view.SetElementText("capSaveN", an); }
+            if (_capSaveD != ad) { _capSaveD = ad; _view.SetElementText("capSaveD", ad); }
+            if (_capCont != bn) { _capCont = bn; _view.SetElementText("capContN", bn); }
+            if (_capContD != bd) { _capContD = bd; _view.SetElementText("capContD", bd); }
         }
 
         private void OnElement(string type, string id)
