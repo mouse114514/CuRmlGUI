@@ -27,7 +27,7 @@ namespace CuRmlGUI.UiSkin
         internal const int SpotSize = 256;
 
         /// <summary>每张图标的边长（spot 用的是 256×256）。</summary>
-        internal static int SizeOf(string name) => (name == "spot" || name == "glow" || name == "rim") ? SpotSize : Size;
+        internal static int SizeOf(string name) => name == "spot" ? SpotSize : Size;
 
         private static readonly Dictionary<string, byte[]> Cache = new Dictionary<string, byte[]>();
 
