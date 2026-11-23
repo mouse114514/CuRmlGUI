@@ -42,7 +42,7 @@ namespace CuRmlGUI.UiSkin
         private bool _loaded;
         private string _family = "Unifont";
         private int _w, _h;
-        private Transform _mainView;
+        private Transform _canvas;
 
         /// <summary>
         /// 一个镜像元素的运行时状态。
@@ -72,7 +72,7 @@ namespace CuRmlGUI.UiSkin
 
         private void Update()
         {
-            if (!EnsureMainView()) return;
+            if (!EnsureCanvas()) return;
 
             if (!_loaded) Init();
             if (_view == null) return;
@@ -95,15 +95,16 @@ namespace CuRmlGUI.UiSkin
 
         // ------------------------------------------------------------------ 初始化
 
-        private bool EnsureMainView()
+        private bool EnsureCanvas()
         {
-            if (_mainView != null) return true;
+            if (_canvas != null) return true;
             try
             {
                 var pc = global::PlayerCamera.main;
                 if (pc == null || pc.mainCanvas == null) return false;
-                _mainView = pc.mainCanvas.transform.Find("MainView");
-                if (_mainView == null) return false;
+                // 查找根是 **Canvas**，不是 MainView：CraftPanel 在 MainView 下，
+                // 但 Moodles 是 MainView 的**兄弟**（Canvas >> Moodles），只有从 Canvas 找才都拿得到。
+                _canvas = pc.mainCanvas.transform;
             }
             catch { return false; }
             return true;
@@ -126,7 +127,7 @@ namespace CuRmlGUI.UiSkin
 
             _loaded = true;
             Log?.LogInfo("[CuRmlGUI] HUD mirror loaded ok=" + ok + " family=" + _family
-                + " specs=" + HudDocument.Specs.Length);
+                + " specs=" + _mirrors.Count + "/" + HudDocument.Specs.Length);
         }
 
         /// <summary>按 Specs 表解析原版节点，建立每件的镜像状态。一次性做完，之后每帧只读缓存。</summary>
@@ -134,7 +135,7 @@ namespace CuRmlGUI.UiSkin
         {
             foreach (var s in HudDocument.Specs)
             {
-                Transform t = FindDeep(_mainView, s.NativeName);
+                Transform t = FindPath(_canvas, s.NativeName);
                 if (t == null)
                 {
                     Log?.LogWarning("[CuRmlGUI] hud spec not found: " + s.NativeName);
@@ -154,6 +155,11 @@ namespace CuRmlGUI.UiSkin
 
             if (_mirrors.TryGetValue("craft", out var c))
                 _craftButton = c.Native != null ? c.Native.GetComponent<Button>() : null;
+
+            // 状态图标行（moodles）：Canvas 下、MainView 的**兄弟**节点，运行时动态生成子节点。
+            _moodlesRoot = FindPath(_canvas, "Moodles");
+            if (_moodlesRoot == null)
+                Log?.LogWarning("[CuRmlGUI] hud: Moodles root not found -> buff/状态图标不会被镜像");
         }
 
         /// <summary>读一个节点上的文本组件（TMP 优先，UGUI Text 兜底）。</summary>
@@ -174,6 +180,7 @@ namespace CuRmlGUI.UiSkin
             return list;
         }
 
+        /// <summary>在 <paramref name="root"/> 及其后代里按名字深度优先查找（作用域限在该子树内）。</summary>
         private static Transform FindDeep(Transform root, string name)
         {
             if (root == null) return null;
@@ -184,6 +191,21 @@ namespace CuRmlGUI.UiSkin
                 if (r != null) return r;
             }
             return null;
+        }
+
+        /// <summary>
+        /// 按**精确路径**定位：每段在上一段的作用域内深度优先查找。
+        /// 用作用域而不是「全树扁平搜」，是为了避免同名节点（比如多个面板里都有
+        /// <c>Icon</c> / <c>Back1</c>）被找错 —— 路径本身就声明了它在哪一层。
+        /// </summary>
+        private static Transform FindPath(Transform root, string path)
+        {
+            if (root == null || string.IsNullOrEmpty(path)) return null;
+            string[] segs = path.Split('/');
+            Transform cur = root;
+            for (int i = 0; i < segs.Length && cur != null; i++)
+                cur = FindDeep(cur, segs[i]);
+            return cur;
         }
 
         // ------------------------------------------------------------------ 每帧同步
@@ -361,7 +383,7 @@ namespace CuRmlGUI.UiSkin
             var root = _moodlesRoot;
             if (root == null)
             {
-                root = _moodlesRoot = FindDeep(_mainView, "Moodles");
+                root = _moodlesRoot = FindPath(_canvas, "Moodles");
                 if (root == null) return;
             }
 

@@ -25,7 +25,12 @@ namespace CuRmlGUI.UiSkin
     /// </summary>
     internal struct HudSpec
     {
-        public string NativeName;   // MainView 下的原生名字（FindDeep 查找）
+        /// <summary>
+        /// 相对 **Canvas** 的精确路径（用 <c>/</c> 分层）。
+        /// 不是「MainView 下的名字」——CraftPanel 在 MainView 下，Moodles 却是 MainView 的兄弟，
+        /// 只有以 Canvas 为根、写清路径才能全部覆盖。
+        /// </summary>
+        public string NativeName;
         public string Id;            // 我们镜像元素的 id
         public HudRole Role;
         public string TextId;        // 文本子元素 id（TextOnly 用）
@@ -42,23 +47,36 @@ namespace CuRmlGUI.UiSkin
         /// <summary>镜像规则表。加一个 HUD 件 = 加一行，不碰任何坐标。</summary>
         internal static readonly HudSpec[] Specs =
         {
-            new HudSpec { NativeName = "Status1",              Id = "status1",    Role = HudRole.TextOnly,
+            // —— HUD 常驻文本（原版无底板 → 只镜像文字，不画底板）——
+            new HudSpec { NativeName = "MainView/Status1",              Id = "status1",    Role = HudRole.TextOnly,
                           TextId = "status1t", Css = "" },
-            new HudSpec { NativeName = "Status2",              Id = "status2",    Role = HudRole.TextOnly,
+            new HudSpec { NativeName = "MainView/Status2",              Id = "status2",    Role = HudRole.TextOnly,
                           TextId = "status2t", Css = "" },
-            new HudSpec { NativeName = "CurrentlyHolding",     Id = "holding",    Role = HudRole.TextOnly,
+            new HudSpec { NativeName = "MainView/CurrentlyHolding",     Id = "holding",    Role = HudRole.TextOnly,
                           TextId = "holdingt", Css = "" },
-            new HudSpec { NativeName = "CurrentlyHolding (1)", Id = "holdingSub", Role = HudRole.TextOnly,
+            new HudSpec { NativeName = "MainView/CurrentlyHolding (1)", Id = "holdingSub", Role = HudRole.TextOnly,
                           TextId = "holdingSubT", Css = "" },
+
+            // —— HUD 底板：原版是块底板（黑底白框）→ 隐底板本身，画玻璃；内容保留原版渲染 ——
             // 手持物品图标容器：根节点 sprite=uiBlockMini（黑底白框）→ 只隐底板，动态物品图标保留原版
-            new HudSpec { NativeName = "HoldingImageContainer", Id = "holdplate", Role = HudRole.GlassPlate,
+            new HudSpec { NativeName = "MainView/HoldingImageContainer", Id = "holdplate", Role = HudRole.GlassPlate,
                           Css = "glass", HideSubtree = false },
             // 枪械菜单底板：gunmenubackground 是 64x20 拉伸图 → 只隐底板，菜单内图标/文本保留原版
-            new HudSpec { NativeName = "GunMenu",              Id = "gunmenu",    Role = HudRole.GlassPlate,
+            new HudSpec { NativeName = "MainView/GunMenu",              Id = "gunmenu",    Role = HudRole.GlassPlate,
                           Css = "glass", HideSubtree = false },
-            // 合成按钮：原版就是图标本身 → 整体替换成玻璃按钮
-            new HudSpec { NativeName = "CraftButton",          Id = "craft",      Role = HudRole.GlassButton,
+
+            // —— 合成按钮：原版就是图标本身 → 整棵子树隐藏，玻璃按钮 + 图标 + 点击代理 ——
+            new HudSpec { NativeName = "MainView/CraftButton",          Id = "craft",      Role = HudRole.GlassButton,
                           Css = "glassBtn", HideSubtree = true },
+
+            // —— 合成面板底板：三块 uiBlock 拼成的大面板 → 各自换成玻璃；
+            //    面板内的配方列表 / 搜索框 / 分类按钮保留原版渲染（它们是运行时动态内容）——
+            new HudSpec { NativeName = "MainView/CraftPanel/Back1",     Id = "craftback1", Role = HudRole.GlassPlate,
+                          Css = "glass", HideSubtree = false },
+            new HudSpec { NativeName = "MainView/CraftPanel/Back1 (1)",  Id = "craftback2", Role = HudRole.GlassPlate,
+                          Css = "glass", HideSubtree = false },
+            new HudSpec { NativeName = "MainView/CraftPanel/Back1 (2)",  Id = "craftback3", Role = HudRole.GlassPlate,
+                          Css = "glass", HideSubtree = false },
         };
 
         internal static void Build(string family, out string rml, out string css)
