@@ -5,17 +5,26 @@ using UnityEngine;
 namespace CuRmlGUI.Render
 {
     /// <summary>
-    /// GPU 液态玻璃（库推荐默认档位，零自定义 shader、零 CPU 读回）。
+    /// GPU 玻璃层，两种材质档位（<see cref="GlassMode"/>），全部在 GPU 上合成、
+    /// 零 CPU 读回、零自定义 shader：
     ///
-    /// 流程（全部在 GPU 上）：
+    /// <para><b>磨砂（<see cref="GlassMode.Frosted"/>，默认）</b>：</para>
     ///  1. 宿主在 OnGUI 里先用 <c>alpha = 0</c> 画一次 UI（触发合帧），再调 <see cref="Capture"/>，
     ///     用 <c>ScreenCapture.CaptureScreenshotIntoRenderTexture</c> 抓「游戏画面、但不含我们 UI」；
     ///  2. 下一帧 Update 里 <see cref="Blur"/>：全屏 → 1/2 → 1/4 → 1/8，
     ///     在 1/8 上做可分离的「密集 8 tap 盒式模糊」（采样点间距 1 个 1/8 像素，
     ///     相邻采样不会产生重影），用两两 50% 平均的归约树等权合成（alpha 恒为 1，不变暗），
     ///     再逐级双线性放大回全屏；
-    ///  3. <see cref="Draw"/> 用程序化圆角矩形网格（三角扇 + 边缘 UV 偏移＝折射）采样模糊图，
-    ///     在抓屏之后、UI 纹理之前绘制 —— 因此玻璃永远不会被自己抓进去（无反馈）。
+    ///  3. <see cref="Draw"/> 用程序化圆角矩形网格（三角扇 + 边缘 UV 偏移）采样模糊图。
+    ///
+    /// <para><b>液态（<see cref="GlassMode.Liquid"/>）</b>：<b>完全不模糊</b>。
+    /// 抓屏原样使用，改由 <see cref="GlassRefraction"/> 把「圆角矩形 SDF + 斯涅尔定律」算出的
+    /// 折射位移场烘进一张<b>环形细网格</b>的顶点 UV（中心是恒等映射的 2 个三角形，
+    /// 边缘是一条 9 环 × 88 点的弧形带），再用顶点色画一圈菲涅尔高光边。
+    /// 因此背景细节完整保留、只是被弯折 —— 看上去是「透明的厚玻璃」而不是「糊掉的毛玻璃」。
+    /// 代价：网格必须在矩形变化时重建（磨砂只需要 1 圈顶点，液态需要 ~800 个）。</para>
+    ///
+    /// <para>绘制永远发生在抓屏之后、UI 纹理之前 —— 所以玻璃不会被自己抓进去（无反馈）。</para>
     ///
     /// 注意：一个屏幕建议只让一个视图启用；每个实例会占用数张全屏 RT。
     /// </summary>
@@ -25,18 +34,33 @@ namespace CuRmlGUI.Render
         {
             public string Id;
             public Mesh Mesh;
+            public Mesh RimMesh;
             public Rect Rect;
             public int ScreenW, ScreenH;
             public int Radius;
             public float Refraction;
             public bool Built;
 
-            public bool Matches(Rect r, int sw, int sh, int radius, float refraction)
+            // 液态档位的形状签名（任一变化都要重建网格）
+            public GlassMode Mode;
+            public float Thickness, Index, Strength, Rim;
+
+            public bool Matches(Rect r, int sw, int sh, int radius, float refraction,
+                                GlassMode mode, float thickness, float index, float strength, float rim)
                 => Built
                    && Rect == r
                    && ScreenW == sw && ScreenH == sh
-                   && Radius == radius
-                   && Mathf.Abs(Refraction - refraction) < 0.01f;
+                   && Mode == mode
+                   && RadiiEqual(radius, refraction)
+                   && FloatsEqual(Thickness, thickness)
+                   && FloatsEqual(Index, index)
+                   && FloatsEqual(Strength, strength)
+                   && FloatsEqual(Rim, rim);
+
+            private bool RadiiEqual(int radius, float refraction)
+                => Radius == radius && Mathf.Abs(Refraction - refraction) < 0.01f;
+
+            private static bool FloatsEqual(float a, float b) => Mathf.Abs(a - b) < 0.001f;
         }
 
         private const int TapCount = 8;
@@ -44,6 +68,8 @@ namespace CuRmlGUI.Render
         private readonly List<Panel> _panels = new List<Panel>();
         private Material _material;
         private Material _blitMat;
+        private Material _rimMat;
+        private Texture2D _white;
 
         // 抓屏 → 1/2 → 1/4 → 1/8（在 1/8 上模糊）→ 逐级放大回全屏。
         private RenderTexture _screen, _half, _quarter, _eighth, _glass;
@@ -53,11 +79,45 @@ namespace CuRmlGUI.Render
         private bool _captured, _ready;
         private int _fastTick;
 
+        /// <summary>
+        /// 玻璃材质档位（默认 <see cref="GlassMode.Frosted"/>）。<b>这是「磨砂 / 液态」的开关，
+        /// 不是强度旋钮</b>：液态档不走高斯模糊，改走折射网格。
+        /// </summary>
+        public GlassMode Mode { get; set; } = GlassMode.Frosted;
+
         /// <summary>圆角半径（屏幕像素）。</summary>
         public int CornerRadius { get; set; } = 30;
 
-        /// <summary>边缘折射的 UV 偏移量（屏幕像素）；0 表示不做折射。</summary>
+        /// <summary>
+        /// 磨砂档的边缘折射量（屏幕像素），只作用于网格最外一圈顶点；0 表示不做边缘折射。
+        /// <para>液态档不用这个值 —— 它用的是 <see cref="RefractionStrength"/> 驱动的逐顶点折射场。</para>
+        /// </summary>
         public float RefractionPixels { get; set; } = 5f;
+
+        /// <summary>
+        /// 液态档的「玻璃厚度」= 折射影响带宽度（屏幕像素，从边缘往内算）。
+        /// <b>0 = 自动</b>：取 <c>min(宽, 高) × 0.35</c>，并夹在 [8, 160] 之间。
+        /// 越厚，折射带越宽、透镜感越像一整块厚玻璃；越薄越像薄片玻璃（只有边缘一圈畸变）。
+        /// </summary>
+        public float RefractionThickness { get; set; }
+
+        /// <summary>
+        /// 液态档的折射率（默认 <see cref="GlassRefraction.DefaultIndex"/> = 1.5，冕牌玻璃）。
+        /// 1 = 不折射；1.3 左右像水；1.5 像玻璃；1.8 以上像高折射玻璃/水晶（边缘畸变极强）。
+        /// </summary>
+        public float RefractionIndex { get; set; } = GlassRefraction.DefaultIndex;
+
+        /// <summary>
+        /// 液态档的位移强度：边缘最大位移 ≈ <c>RefractionStrength × 屏幕高度</c>。
+        /// 默认 <see cref="GlassRefraction.DefaultStrength"/> = 0.08（@1080p 约 86px）。
+        /// </summary>
+        public float RefractionStrength { get; set; } = GlassRefraction.DefaultStrength;
+
+        /// <summary>
+        /// 液态档的菲涅尔高光边强度（0 = 关，1 = 默认）。光从<b>上方偏左</b>来，
+        /// 所以上边缘和左右上角最亮 —— 这是「玻璃边缘那圈白线」的来源。
+        /// </summary>
+        public float RimIntensity { get; set; }
 
         /// <summary>
         /// 模糊采样间距，单位是 1/8 分辨率像素。默认 1（相邻采样，无重影）。
@@ -129,15 +189,30 @@ namespace CuRmlGUI.Render
             // 模糊用的 blit 材质：同一个 shader，靠 _Color.a 控制「复制 / 50% 混合」。
             _blitMat = new Material(ui) { hideFlags = HideFlags.HideAndDontSave };
 
+            // 液态档的菲涅尔高光边：纯白 1×1 纹理 + 顶点色 alpha 画一圈渐变亮边。
+            // 不需要自定义 shader —— UI/Default 的 straight-alpha 混合正好能当「叠光」用。
+            _white = new Texture2D(1, 1, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
+            _white.SetPixel(0, 0, Color.white);
+            _white.Apply();
+            _rimMat = new Material(ui) { hideFlags = HideFlags.HideAndDontSave };
+            _rimMat.mainTexture = _white;
+
             if (elementIds != null)
             {
                 foreach (string id in elementIds)
                 {
                     if (string.IsNullOrEmpty(id)) continue;
-                    _panels.Add(new Panel { Id = id, Mesh = new Mesh { hideFlags = HideFlags.HideAndDontSave } });
+                    _panels.Add(new Panel
+                    {
+                        Id = id,
+                        Mesh = NewMesh(),
+                        RimMesh = NewMesh(),
+                    });
                 }
             }
         }
+
+        private static Mesh NewMesh() => new Mesh { hideFlags = HideFlags.HideAndDontSave };
 
         public void Dispose()
         {
@@ -153,10 +228,21 @@ namespace CuRmlGUI.Render
                 UnityEngine.Object.Destroy(_blitMat);
                 _blitMat = null;
             }
+            if (_rimMat != null)
+            {
+                UnityEngine.Object.Destroy(_rimMat);
+                _rimMat = null;
+            }
+            if (_white != null)
+            {
+                UnityEngine.Object.Destroy(_white);
+                _white = null;
+            }
 
             foreach (var p in _panels)
             {
                 if (p.Mesh != null) UnityEngine.Object.Destroy(p.Mesh);
+                if (p.RimMesh != null) UnityEngine.Object.Destroy(p.RimMesh);
             }
             _panels.Clear();
         }
@@ -237,14 +323,45 @@ namespace CuRmlGUI.Render
                 rect.x += PresentOffset.x;
                 rect.y += PresentOffset.y;
 
-                if (p.Matches(rect, sw, sh, radius, refraction)) continue;
+                bool liquid = Mode == GlassMode.Liquid;
 
-                BuildRoundedMesh(p.Mesh, rect, radius, refraction);
+                // 液态档：厚度默认按面板短边取（薄板只有边缘一圈畸变，厚板像整块玻璃砖）。
+                float thickness = liquid
+                    ? GlassMeshBuilder.ResolveThickness(rect.width, rect.height, RefractionThickness)
+                    : 0f;
+                float index = liquid ? Mathf.Max(1.0001f, RefractionIndex) : 0f;
+                float strength = liquid ? RefractionStrength * Mathf.Max(1, sh) : 0f;
+                float rim = liquid ? Mathf.Clamp01(RimIntensity) : 0f;
+
+                if (p.Matches(rect, sw, sh, radius, refraction, Mode, thickness, index, strength, rim))
+                    continue;
+
+                if (liquid)
+                {
+                    GlassMeshBuilder.BuildLiquid(_scratch, rect.x, rect.y, rect.width, rect.height,
+                        radius, thickness, index, strength, sw, sh);
+                    ApplyMesh(p.Mesh, _scratch);
+
+                    GlassMeshBuilder.BuildRim(_scratch, rect.x, rect.y, rect.width, rect.height,
+                        radius, rim, sw, sh);
+                    ApplyMesh(p.RimMesh, _scratch);
+                }
+                else
+                {
+                    BuildRoundedMesh(p.Mesh, rect, radius, refraction);
+                    p.RimMesh.Clear();
+                }
+
                 p.Rect = rect;
                 p.ScreenW = sw;
                 p.ScreenH = sh;
                 p.Radius = radius;
                 p.Refraction = refraction;
+                p.Mode = Mode;
+                p.Thickness = thickness;
+                p.Index = index;
+                p.Strength = strength;
+                p.Rim = rim;
                 p.Built = true;
             }
         }
@@ -282,6 +399,16 @@ namespace CuRmlGUI.Render
                 ScreenCapture.CaptureScreenshotIntoRenderTexture(_screen);
             }
             _captured = true;
+
+            // 液态档不做任何模糊：抓到的画面原样就是采样源。在这里（而不是 Update 的
+            // Blur 里）直接交给 _glass，因为 Capture 就在 Draw 之前 —— 液态玻璃吃到的是
+            // **当帧**背景，没有磨砂档那样的一帧延迟。
+            if (Mode == GlassMode.Liquid && _glass != null)
+            {
+                Graphics.Blit(_screen, _glass);
+                _ready = true;
+                _sourceDirty = false;
+            }
         }
 
         /// <summary>
@@ -301,9 +428,15 @@ namespace CuRmlGUI.Render
 
         private bool _sourceDirty = true;
 
-        /// <summary>在 Update 中调用（不要在 OnGUI 里）：GPU 降采样 + 密集 8 tap 可分离模糊 + 逐级上采样。</summary>
+        /// <summary>
+        /// 在 Update 中调用（不要在 OnGUI 里）：GPU 降采样 + 密集 8 tap 可分离模糊 + 逐级上采样。
+        /// <para>液态档直接跳过 —— 它不模糊，采样源由 <see cref="Capture"/> 当帧直通。</para>
+        /// </summary>
         public void Blur()
         {
+            // 液态档：零模糊。
+            if (Mode == GlassMode.Liquid) return;
+
             // 还没有抓屏时模糊的是未初始化的 RT：跳过，等第一次 Capture 之后再做。
             if (!Visible || _blitMat == null || !_captured) return;
 
@@ -394,6 +527,19 @@ namespace CuRmlGUI.Render
                 foreach (var p in _panels)
                 {
                     if (p.Built) Graphics.DrawMeshNow(p.Mesh, Matrix4x4.identity);
+                }
+
+                // 液态档：菲涅尔高光边（纯白 1×1 + 顶点 alpha）。必须画在折射之后，
+                // 否则会被折射层按边混合掉。
+                if (Mode == GlassMode.Liquid && _rimMat != null)
+                {
+                    _rimMat.SetColor("_Color", new Color(1f, 1f, 1f, Mathf.Clamp01(PresentAlpha)));
+                    _rimMat.SetPass(0);
+                    foreach (var p in _panels)
+                    {
+                        if (p.Built && p.Rim > 0.001f && p.RimMesh != null)
+                            Graphics.DrawMeshNow(p.RimMesh, Matrix4x4.identity);
+                    }
                 }
             }
             finally
@@ -562,6 +708,42 @@ namespace CuRmlGUI.Render
             mesh.SetUVs(0, uvs);
             mesh.SetColors(colors);
             mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+        }
+
+        // ------------------------------------------------------------------ 液态玻璃网格
+
+        // 几何本身在 GlassMeshBuilder —— 它不依赖 Unity，所以离线测试可以把**同一份网格**
+        // 软件光栅化后逐像素检查（折射场是不是真的画出来了）。这里只做「拷进 Unity 网格」。
+
+        private readonly GlassMesh _scratch = new GlassMesh();
+        private readonly List<Vector3> _glVerts = new List<Vector3>();
+        private readonly List<Vector2> _glUvs = new List<Vector2>();
+        private readonly List<Color32> _glColors = new List<Color32>();
+
+        /// <summary>把纯数据网格拷进 Unity 网格（顶点 / UV / 顶点色 / 索引）。</summary>
+        private void ApplyMesh(Mesh mesh, GlassMesh data)
+        {
+            int n = data.VertexCount;
+
+            _glVerts.Clear();
+            _glUvs.Clear();
+            _glColors.Clear();
+
+            for (int i = 0; i < n; i++)
+            {
+                _glVerts.Add(new Vector3(data.Positions[2 * i], data.Positions[2 * i + 1], 0f));
+                _glUvs.Add(new Vector2(data.Uvs[2 * i], data.Uvs[2 * i + 1]));
+                _glColors.Add(new Color32(255, 255, 255, data.Alphas[i]));
+            }
+
+            mesh.Clear();
+            if (n == 0) return;
+
+            mesh.SetVertices(_glVerts);
+            mesh.SetUVs(0, _glUvs);
+            mesh.SetColors(_glColors);
+            mesh.SetTriangles(data.Indices, 0);
             mesh.RecalculateBounds();
         }
 

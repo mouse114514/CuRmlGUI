@@ -41,7 +41,7 @@ namespace CuRmlGUI
 
             _pauseSkin = Config.Bind(
                 "UiSkin", "PauseMenu", true,
-                "用 RmlUi Liquid Glass 替代暂停菜单（cull 原生 pauseContainer，按钮代理回原生）。" +
+                "用 RmlUi 玻璃（磨砂）替代暂停菜单（cull 原生 pauseContainer，按钮代理回原生）。" +
                 "若异常/无法操作，改 false 关闭。");
 
             if (_pauseSkin.Value)
@@ -67,7 +67,7 @@ namespace CuRmlGUI
             var hud = gameObject.AddComponent<UiSkin.HudSkin>();
             hud.Log = Logger;
 
-            var demo = gameObject.AddComponent<Presentation.LiquidGlassDemo>();
+            var demo = gameObject.AddComponent<Presentation.FrostedGlassDemo>();
             demo.Init(KeyCode.F1, 1f, Logger, false, true);
         }
 

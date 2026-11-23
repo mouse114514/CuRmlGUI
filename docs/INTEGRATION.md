@@ -136,11 +136,15 @@ input. Combine modifiers with `Event.current` or `Input.GetKey`.
 - `view.TakeRenderStats()` returns per-stage timings (`draw`, `composite`, `mask`,
   `layers`) for diagnosis.
 
-## 7. Liquid glass and backdrop filters
+## 7. Glass materials and backdrop filters
 
-### 7.1 GPU liquid glass (recommended)
+Two glass materials are available. **They are different materials, not two strengths of one
+effect**: frosted glass scatters the backdrop (blur), liquid glass refracts it (lens).
+See [LIQUID-GLASS.md](LIQUID-GLASS.md) for the physics and the reference implementation.
 
-The built-in glass produces rounded panels with real blur and edge refraction,
+### 7.1 GPU glass, frosted (default)
+
+The built-in frosted glass produces rounded panels with real blur and edge refraction,
 entirely on the GPU. It requires neither a CPU readback nor `backdrop-filter`, and
 it uses no custom shader.
 
@@ -156,6 +160,26 @@ glass.RefractionPixels = 5f;   // edge refraction strength in screen pixels
 once with `alpha = 0`, capture the frame into a render texture, draw the glass mesh,
 then draw the UI texture. Because the capture happens before the glass is drawn, the
 glass never captures itself.
+
+### 7.1b GPU glass, liquid (refraction, no blur)
+
+```csharp
+var glass = view.EnableGpuGlass(new[] { "panel" }, GlassMode.Liquid);
+glass.RefractionThickness = 0f;    // 0 = auto = min(w,h) * 0.35, clamped to [8,160]
+glass.RefractionIndex     = 1.5f;  // 1.3 ~ water, 1.5 ~ glass, 1.8+ ~ crystal
+glass.RefractionStrength  = 0.08f; // displacement ≈ strength * screen height
+glass.RimIntensity        = 1f;    // fresnel specular rim
+```
+
+Liquid mode **skips the blur entirely** (the captured frame is passed through as-is, which
+also costs one blit instead of a 20-blit blur pyramid, and removes the one-frame lag).
+The refraction field (rounded-rect SDF + Snell's law, see `GlassRefraction`) is baked into
+the vertex UVs of a ring-shaped mesh: a 9-ring band around the border plus two triangles in
+the middle, so vertex count stays ~800 regardless of panel size and is rebuilt only when the
+rectangle or parameters change.
+
+Known difference from the reference implementation: no chromatic aberration
+(needs per-pixel sampling) and no smooth-union between overlapping panels.
 
 Additional notes:
 
@@ -239,18 +263,25 @@ Box shadows support `inset`, blur, spread and comma-separated lists. An outer sh
 needs a non-zero offset or spread to be visible, because RmlUi clips it to the region
 outside the border box.
 
-### 7.5 Liquid Glass theme preset
+### 7.5 Theme presets: frosted vs liquid
 
-`LiquidGlassTheme.Css` is a ready-made Apple "Liquid Glass" stylesheet, tuned for a
-dark, busy backdrop such as gameplay. Concatenate it into `LoadDocument`:
+Both presets style the **same selector contract** (`.card`, `.lg-button`, `input[...]`), so
+switching material is a one-line change on both the CSS and the glass layer:
 
 ```csharp
-view.EnableGpuGlass(new[] { "card-1" });          // cards blur the game behind them
+// Frosted: blur the backdrop, tint the panel.
+view.EnableGpuGlass(new[] { "card-1" }, GlassMode.Frosted);
+view.LoadDocument(rml, FrostedGlassTheme.Css + myCss);
+
+// Liquid: no blur, refract the backdrop, hairline specular rim.
+view.EnableGpuGlass(new[] { "card-1" }, GlassMode.Liquid);
 view.LoadDocument(rml, LiquidGlassTheme.Css + myCss);
 ```
 
-It styles these selectors (same selectors as the built-in `DefaultControlsCss`, so it
-overrides the default control look when appended):
+Do not concatenate the two presets — the last one wins for every shared selector and you
+would get a mix of both materials.
+
+`FrostedGlassTheme.Css` (the original preset):
 
 | Selector | Look |
 | --- | --- |
@@ -259,9 +290,18 @@ overrides the default control look when appended):
 | `input[type=checkbox]` | Dark glass box; unchecked = dimmed (off), checked = brighter; `:active` recesses. |
 | `input[type=range]` | Transparent groove, brighter filled progress, and a glass thumb tinted like the progress; `:active` dims and recesses the thumb. |
 
-The preset targets **dark backdrops**. On a light background, override the tint
-(`background-color`) and text colours. It is plain CSS and works with or without GPU glass
-(GPU glass only adds the blurred backdrop behind `.card`).
+`LiquidGlassTheme.Css`:
+
+| Selector | Look |
+| --- | --- |
+| `.card` | Almost colourless (alpha 0.06), 1px crisp light border, 160° sheen, 20px soft drop shadow. Deliberately **no** thick inset shaping — depth comes from the refraction, not from shadows. |
+| `.lg-button` | Pill-shaped, alpha 0.05, 1px bright border, text drop shadow (`font-effect: shadow(...)`) so it stays readable over any backdrop; `:active` barely changes (the refraction layer does the work). |
+| `input[type=checkbox]` | Transparent well with a 1px light border; checked = brighter fill, not a colour accent. |
+| `input[type=range]` | Transparent groove drawn as a 1px light line, glass thumb with a bright border. |
+
+Both presets target **dark backdrops**. On a light background, override the tint
+(`background-color`) and text colours. They are plain CSS and work with or without GPU
+glass (GPU glass only adds the refracted/blurred backdrop behind `.card`).
 
 ## 8. Custom filters
 
@@ -336,7 +376,7 @@ UGUI `Image` with `raycastTarget = true` and a `GraphicRaycaster`, on a canvas w
 first and the click never reaches the game. Disable it as soon as the pointer leaves
 an interactive element.
 
-The demo implements this in `LiquidGlassDemo.EnsureInputBlocker` and
+The demo implements this in `FrostedGlassDemo.EnsureInputBlocker` and
 `UpdateInputBlocker`. Note that code reading `Input.GetMouseButton` directly, such
 as world interaction or camera dragging, cannot be blocked through UGUI.
 
@@ -373,7 +413,7 @@ characters only; load a complete font if you need broader coverage.
 
 ## 13. References
 
-- Demo page: `src/Presentation/LiquidGlassDemo.cs`.
+- Demo page: `src/Presentation/FrostedGlassDemo.cs`.
 - Minimal consumer: `samples/CuRmlGuiSample/`.
 - Capability gaps: `docs/MISSING-FEATURES.md`.
 - Architecture and rendering semantics: `docs/ARCHITECTURE.md`.

@@ -13,7 +13,7 @@ namespace CuRmlGUI.RenderTest
             Console.WriteLine($"\n=== DecoTest (flip={flip}) ===");
 
             string dir = Path.Combine(@"D:\BepInEx\CuRmlGUI\assets\icons").Replace("\\", "/");
-            string css = CuRmlGUI.LiquidGlassTheme.Css + Css.Replace("__FAMILY__", family ?? "")
+            string css = CuRmlGUI.FrostedGlassTheme.Css + Css.Replace("__FAMILY__", family ?? "")
                 .Replace("__P_R__", dir + "/icon_return.png")
                 .Replace("__P_E__", dir + "/icon_exit.png")
                 .Replace("__P_S__", dir + "/icon_settings.png");

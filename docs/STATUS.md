@@ -1,6 +1,6 @@
 # CuRmlGUI 现状与路线图
 
-> 记录「把 Casualties Unknown 的 UGUI 换成液态玻璃」这件事到目前为为止：
+> 记录「把 Casualties Unknown 的 UGUI 换成玻璃 UI」这件事到目前为为止：
 > 发现的瓶颈、已经实现的、还没实现的、以及要把范围扩到**全部 UI** 时需要的资源清单。
 > 踩坑细节见 `docs/PITFALLS.md`。
 
@@ -200,7 +200,7 @@ py tools/ui-assets/cut_icons.py <in.png> assets/icons/<name> 0.75 3 0 invalpha  
 ## 6. 约定（写代码前先对齐）
 
 - 只改样式，不改布局/交互；面板位置尺寸取 Prefab 的 `anchoredPosition` / `sizeDelta`。
-- 光影只用库预设（`LiquidGlassTheme` 的 `.card` / `.lg-button`），不自己写贴图光影。
+- 光影只用库预设（`FrostedGlassTheme` / `LiquidGlassTheme` 的 `.card` / `.lg-button`），不自己写贴图光影。
 - 图标：**开发期离线**抠图，运行时不读文件、不解码 PNG（内嵌 `.rgba`）。
 - 泛光要白光、也要往内照，不要白描边圈。
 - 像素风图标必须最近邻放大。

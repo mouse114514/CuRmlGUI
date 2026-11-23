@@ -19,7 +19,7 @@ namespace CuRmlGUI.UiSkin
             out string rml, out string css)
         {
             rml = Rml;
-            css = LiquidGlassTheme.Css + Css.Replace("__FAMILY__", family ?? "")
+            css = FrostedGlassTheme.Css + Css.Replace("__FAMILY__", family ?? "")
                 .Replace("__ICON_SAVE__", iconSave)
                 .Replace("__ICON_CONT__", iconContinue);
         }

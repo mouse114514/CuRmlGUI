@@ -42,6 +42,8 @@
     <Compile Include="PartialUpdateTest.cs" />
     <Compile Include="DynamicDomTest.cs" />
     <Compile Include="TextAlignTest.cs" />
+    <Compile Include="GlassRefractionTest.cs" />
+    <Compile Include="LiquidGlassRenderTest.cs" />
     <Compile Include="SavePanelTest.cs" />
     <Compile Include="BoxShadowShapeTest.cs" />
     <Compile Include="ThemeTest.cs" />
@@ -52,7 +54,11 @@
     <Compile Include="..\..\src\Render\CssCompat.cs" Link="CssCompat.cs" />
     <Compile Include="..\..\src\Render\CustomFilter.cs" Link="CustomFilter.cs" />
     <Compile Include="..\..\src\Render\BackdropBlurMode.cs" Link="BackdropBlurMode.cs" />
+    <Compile Include="..\..\src\Render\GlassMode.cs" Link="GlassMode.cs" />
+    <Compile Include="..\..\src\Render\GlassRefraction.cs" Link="GlassRefraction.cs" />
+    <Compile Include="..\..\src\Render\GlassMeshBuilder.cs" Link="GlassMeshBuilder.cs" />
     <Compile Include="..\..\src\LiquidGlassTheme.cs" Link="LiquidGlassTheme.cs" />
+    <Compile Include="..\..\src\FrostedGlassTheme.cs" Link="FrostedGlassTheme.cs" />
     <Compile Include="..\..\src\UiSkin\PauseMenuDocument.cs" Link="PauseMenuDocument.cs" />
     <Compile Include="..\..\src\UiSkin\SavePanelDocument.cs" Link="SavePanelDocument.cs" />
   </ItemGroup>

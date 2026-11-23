@@ -141,7 +141,7 @@ namespace CuGlassCheck
 <head></head>
 <body>
   <div id=""card"">
-    <div id=""title"">LIQUID GLASS / FROSTED BACKDROP</div>
+    <div id=""title"">FROSTED GLASS / BLURRED BACKDROP</div>
     <div id=""hint"">If the world behind this card is visible but blurry, the library works.</div>
   </div>
 </body>

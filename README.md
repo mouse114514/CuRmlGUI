@@ -34,19 +34,22 @@ not suitable for production use.
   `background` declarations are rewritten to their RmlUi equivalents before parsing
   (`WebGuiView.CssCompatEnabled`, default on), so browser-style markup keeps
   working. Unsafe conversions are left untouched and logged once.
-- **Liquid Glass theme preset.** `LiquidGlassTheme.Css` is a ready-made Apple
-  "Liquid Glass" stylesheet — glass panels, dark-glass buttons, checkboxes and
-  sliders — that you append to `LoadDocument` (integration guide §7.5).
+- **Two glass theme presets.** `FrostedGlassTheme.Css` is the frosted-glass look
+  (grey haze, soft borders); `LiquidGlassTheme.Css` is the Apple "Liquid Glass"
+  look — almost no tint, a 1px hard highlight edge and pill buttons — meant to be
+  paired with the liquid tier. Both are appended to `LoadDocument`
+  (integration guide §7.5).
 - **Render backend that follows the official RmlUi contract.** Scissor regions,
   clip masks for rounded clipping, off-screen layers, `filter` and
   `backdrop-filter`, `mask-image`, gradient shaders and 2D transforms are
   implemented by mapping each callback of `RmlUi_Renderer_GL3` onto an equivalent
   Skia operation.
-- **GPU liquid glass.** `EnableGpuGlass` adds rounded, blurred and edge-refracted
-  panels produced entirely on the GPU. The frame is captured into a render
-  texture, blurred by an eight-tap separable filter at one-eighth resolution, and
-  sampled by a procedural rounded-rectangle mesh. There is no CPU readback and no
-  custom shader.
+- **GPU glass, two materials.** `EnableGpuGlass` adds rounded glass panels
+  produced entirely on the GPU. The default `GlassMode.Frosted` captures the frame
+  into a render texture and blurs it with an eight-tap separable filter at
+  one-eighth resolution. `GlassMode.Liquid` skips the blur entirely: a rounded-rect
+  SDF plus Snell's law bakes a per-vertex refraction offset so the backdrop is
+  lensed at the edges. No CPU readback and no custom shader either way.
 - **On-demand rendering.** The document is re-rendered and uploaded only when
   input, document changes or animations require it. `MaxRenderFps` bounds the
   redraw rate.
@@ -165,8 +168,8 @@ before running it; otherwise the test loads a stale copy.
 
 ## Demo and configuration
 
-`src/Presentation/LiquidGlassDemo.cs` is an optional demo page in the style of the
-iOS control centre: two columns of glass cards, gradient highlights, GPU liquid
+`src/Presentation/FrostedGlassDemo.cs` is an optional demo page in the style of the
+iOS control centre: two columns of frosted-glass cards, gradient highlights, GPU
 glass, rounded clipping and form controls. Settings live in the `[Spike]` section
 of `BepInEx/config/com.cu.curmlgui.cfg`.
 
@@ -176,7 +179,7 @@ of `BepInEx/config/com.cu.curmlgui.cfg`.
 | `AutoShow` | `false` | Shows the page on startup without a key press |
 | `ToggleKey` | `F1` | Shows or hides the page |
 | `DpiScale` | `1` | dp-to-pixel ratio, which scales `dp` units only; `px` stays absolute |
-| `Glass` | `true` | Enables GPU liquid glass |
+| `Glass` | `true` | Enables GPU glass (frosted tier) |
 
 ## Performance
 

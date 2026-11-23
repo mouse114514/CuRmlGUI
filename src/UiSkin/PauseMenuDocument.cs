@@ -3,8 +3,8 @@ namespace CuRmlGUI.UiSkin
     /// <summary>
     /// 暂停菜单的纯文档（RML + CSS），与 Unity 无关。
     /// <para>
-    /// 光影**只用库预设**：面板 <c>class="card"</c>、按钮 <c>class="lg-button"</c>（LiquidGlassTheme），
-    /// 这里只覆盖位置/尺寸/圆角，以及把底色透明度调到 iOS 液态玻璃的区间（约 0.14~0.22）。
+    /// 光影**只用库预设**：面板 <c>class="card"</c>、按钮 <c>class="lg-button"</c>（FrostedGlassTheme），
+    /// 这里只覆盖位置/尺寸/圆角，以及把底色透明度调到 iOS 磨砂玻璃的区间（约 0.14~0.22）。
     /// 不再叠加任何自带贴图的「描边/光晕」—— 那些会把玻璃做成金属环。
     /// </para>
     /// <para>
@@ -18,7 +18,7 @@ namespace CuRmlGUI.UiSkin
             out string rml, out string css)
         {
             rml = Rml;
-            css = LiquidGlassTheme.Css + Css.Replace("__FAMILY__", family ?? "")
+            css = FrostedGlassTheme.Css + Css.Replace("__FAMILY__", family ?? "")
                 .Replace("__ICON_LEFT__", iconLeft)
                 .Replace("__ICON_MIDDLE__", iconMiddle)
                 .Replace("__ICON_RIGHT__", iconRight);

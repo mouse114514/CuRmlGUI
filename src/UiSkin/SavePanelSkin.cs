@@ -7,7 +7,7 @@ using UnityEngine.UI;
 namespace CuRmlGUI.UiSkin
 {
     /// <summary>
-    /// <c>SaveMenu</c>（下到本层底部弹出的「保存并离开 / 继续」）→ RmlUi 液态玻璃。
+    /// <c>SaveMenu</c>（下到本层底部弹出的「保存并离开 / 继续」）→ RmlUi 玻璃（磨砂）。
     ///
     /// <para>布局与图标全部来自 Prefab（用 <c>tools/ui-assets/scan_scene.py</c> 离线读出的
     /// rect / sprite 名 / 按钮方法），运行时只做三件事：</para>

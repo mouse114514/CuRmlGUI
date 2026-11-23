@@ -47,8 +47,8 @@
   `opacity`、`brightness`、`contrast`、`invert`、`grayscale`、`sepia`、`saturate`
   与 `hue-rotate`。
 - CSS 自定义属性与 `var()`。
-- 通过 `WebGuiView.EnableGpuGlass` 提供的液态玻璃，具备模糊、圆角与边缘折射，
-  且不依赖 CSS 滤镜。
+- 通过 `WebGuiView.EnableGpuGlass` 提供的玻璃：圆角之外，要么是真实的模糊（磨砂档），
+  要么是真实的折射场（液态档），且都不依赖 CSS 滤镜。
 
 **控件外观。** 库为 checkbox、radio、range、select 与文本输入提供了默认样式。
 
@@ -115,11 +115,18 @@ RmlUi 没有盒级的 `outline` 属性。兼容层会把 `outline: w style color
 - `font-family` 被当作单一字体名，而不是浏览器的回退列表，多字体需要显式加载。
 - 按设计不提供 JavaScript 与 DOM 查询接口。
 
-## 4. 液态玻璃现状
+## 4. 玻璃现状（磨砂与液态）
 
-液态玻璃已实现，并且是推荐的默认档位。该管线在 GPU 上生成当前画面的模糊副本，
-用程序化圆角矩形网格裁剪，并通过偏移边框 UV 产生边缘折射。详见
-[ARCHITECTURE.zh-CN.md](ARCHITECTURE.zh-CN.md#51-gpu-液态玻璃管线)。
+两档都已实现。默认的 `GlassMode.Frosted` 在 GPU 上生成当前画面的模糊副本，并用程序化
+圆角矩形网格绘制；`GlassMode.Liquid` 跳过模糊，改为把真实的折射场（圆角矩形 SDF +
+斯涅尔定律）烘进网格 UV，所以背景在边缘会被压缩、像透镜一样弯折。详见
+[ARCHITECTURE.zh-CN.md](ARCHITECTURE.zh-CN.md#51-gpu-玻璃管线磨砂--液态) 与
+[LIQUID-GLASS.md](LIQUID-GLASS.md)。
 
-边缘折射按固定距离沿径向偏移 UV，没有使用法线图、基于距离的衰减或镜面滤镜，
-因此边缘处的弯折是均匀的，而不是跟随表面曲率变化。
+液态档目前仍未建模的部分：
+
+- **色散。** ReGlass 对 R/G/B 用略微不同的折射率，这需要逐像素计算，顶点烘 UV 的
+  网格表达不了。
+- **平滑融合**（Apple 液态玻璃那套相邻面板像水滴一样合并）与 **hover 形变**。
+- 折射量是逐顶点算完再三角形插值的，所以「很大的面板上很窄的折射带」会比 ReGlass 的
+  逐像素着色器更平滑（细节被插值抹平）。

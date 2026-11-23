@@ -50,8 +50,9 @@ sources (`StyleSheetSpecification`, `PropertyParserBoxShadow`, `DecoratorGradien
   `opacity`, `brightness`, `contrast`, `invert`, `grayscale`, `sepia`, `saturate`
   and `hue-rotate`.
 - CSS custom properties and `var()`.
-- Liquid glass through `WebGuiView.EnableGpuGlass`, which provides blur, rounded
-  corners and edge refraction without CSS filters.
+- Glass through `WebGuiView.EnableGpuGlass`, which provides rounded corners plus
+  either a real blur (frosted tier) or a real refraction field (liquid tier),
+  without CSS filters.
 
 **Control appearance.** Default styling for checkbox, radio, range, select and text
 input is provided by the library.
@@ -129,13 +130,21 @@ rings can also use `border`, which affects layout, or a hand-written outer
   in a browser. Multiple fonts must be loaded explicitly.
 - There is no JavaScript and no DOM query API, by design.
 
-## 4. Liquid glass status
+## 4. Glass status (frosted and liquid)
 
-Liquid glass is implemented and is the recommended default. The pipeline produces a
-blurred copy of the current frame, clips it with a procedural rounded-rectangle mesh
-and refracts the edges by offsetting border UVs, entirely on the GPU. See
-[ARCHITECTURE.md](ARCHITECTURE.md#51-gpu-liquid-glass-pipeline).
+Both glass tiers are implemented. The default `GlassMode.Frosted` produces a blurred
+copy of the current frame and draws it through a procedural rounded-rectangle mesh,
+entirely on the GPU. `GlassMode.Liquid` skips the blur and instead bakes a real
+refraction field into the mesh UVs (rounded-rect SDF + Snell's law), so the backdrop
+is compressed and lensed near the rim. See
+[ARCHITECTURE.md](ARCHITECTURE.md#51-gpu-glass-pipeline-frosted--liquid) and
+[LIQUID-GLASS.md](LIQUID-GLASS.md).
 
-The edge refraction offsets UVs radially by a constant distance. It does not model a
-normal map, a distance-based falloff or a specular filter, so the bend near the rim
-is uniform rather than following the curvature of the surface.
+What the liquid tier still does not model:
+
+- **Chromatic dispersion.** ReGlass shifts R/G/B by slightly different IORs; that
+  needs per-pixel work, which a vertex-baked UV mesh cannot express.
+- **Smooth union / merging** of nearby panes (the metaball-like blending of Apple's
+  liquid glass), and **hover deformation** of the surface.
+- The refraction is evaluated per vertex and interpolated across triangles, so a
+  very thin band on a huge panel is smoother than ReGlass's per-pixel shader.

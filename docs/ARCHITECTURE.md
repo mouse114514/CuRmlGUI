@@ -189,7 +189,7 @@ touching the full viewport.
 6. **Texture shader cache.** The glyph atlas reuses one `SKShader` per frame.
 7. **Redraw throttling.** `MaxRenderFps` (default 20) bounds redraws triggered by
    input, hover and animation, and backdrop updates schedule a single frame.
-8. **GPU liquid glass.** Glass never reaches the CPU; see section 5.1.
+8. **GPU glass (frosted / liquid tiers).** Glass never reaches the CPU; see section 5.1.
 
 Measured at 1920×1080 with all glass panels visible, rendering averages 2–4 ms per
 frame and the game frame rate stays close to the value observed with the overlay
@@ -200,25 +200,51 @@ Skia's Gaussian blur is not the default because it costs about 2.6 ms for 400×2
 14.9 ms for 800×520 and 81 ms for the full screen on the CPU, which is not viable
 for large glass areas.
 
-### 5.1 GPU liquid glass pipeline
+### 5.1 GPU glass pipeline (frosted / liquid)
 
-`WebGuiView.EnableGpuGlass(ids)` and `PresentOnGui()` establish a fixed sequence;
-each step depends on the previous one.
+`WebGuiView.EnableGpuGlass(ids, mode)` and `PresentOnGui()` establish a fixed
+sequence; each step depends on the previous one. Steps 1–2 are shared by both
+tiers.
 
 1. Draw the UI once with `alpha = 0`. This forces IMGUI to coalesce the frame, so
    the subsequent capture contains the game's UGUI but not our overlay.
 2. Call `ScreenCapture.CaptureScreenshotIntoRenderTexture(rt)`. The copy stays on
    the GPU.
-3. In `Update`, downsample the capture to 1/2, 1/4 and 1/8. At 1/8 resolution run
-   a separable eight-tap filter whose samples are one pixel apart, which keeps the
-   kernel dense and avoids ghosting. The taps are combined by a reduction tree of
-   pairwise 50 % averages, so every step keeps alpha at 1 and the result does not
-   darken. The image is then upsampled 1/8 → 1/4 → 1/2 → full resolution.
+3. *(Frosted tier.)* In `Update`, downsample the capture to 1/2, 1/4 and 1/8. At 1/8
+   resolution run a separable eight-tap filter whose samples are one pixel apart,
+   which keeps the kernel dense and avoids ghosting. The taps are combined by a
+   reduction tree of pairwise 50 % averages, so every step keeps alpha at 1 and the
+   result does not darken. The image is then upsampled 1/8 → 1/4 → 1/2 → full
+   resolution.
 4. `Draw` renders a procedural rounded-rectangle mesh (a triangle fan whose border
    UVs are offset outwards, producing edge refraction) with
    `GL.sRGBWrite = true`, because custom GL drawing does not perform the sRGB write
    conversion that `GUI.DrawTexture` applies automatically.
 5. Draw the UI texture last.
+
+#### Liquid tier (`GlassMode.Liquid`)
+
+The liquid tier does **no blur at all**: the capture is used as-is (`_ready` is set
+immediately, so there is no frame of latency) and `Blur` returns early. Instead it
+renders a **refraction offset field** — for every point on the panel, where in the
+backdrop does that point of thick glass look?
+
+```
+x    = 1 − d / thickness        // d = depth from the edge (rounded-rect SDF), positive inside
+θi   = asin(x²)                 // grazing at the rim (≈90°), flat glass in the middle (→0)
+θt   = asin(sin θi / ior)       // Snell's law
+off  = −n · (−tan(θt − θi)) · (0.08 × screen height)   // n = outward normal, so off points inward
+```
+
+The offsets are baked into vertex UVs on the CPU and sampled with the built-in
+`UI/Default` shader — still **no custom shader** (the release ships only a DLL, with
+no AssetBundle to carry one). The mesh is a *ring band*: 9 rings × 88 points plus a
+centre vertex, about 800 vertices and **independent of panel size**, with ring
+spacing `(i/(R−1))²` packing samples towards the rim where `tan(θt−θi)` changes
+fastest. The centre is an identity mapping — that is the flat part of the glass. A
+Fresnel highlight band is drawn on top (light from above-left), which is the bright
+rim of liquid glass. The derivation, the item-by-item comparison with ReGlass and
+what this library leaves out are in [LIQUID-GLASS.md](LIQUID-GLASS.md).
 
 A dense sample grid is required because the two obvious alternatives both fail:
 

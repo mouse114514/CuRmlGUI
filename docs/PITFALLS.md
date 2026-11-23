@@ -1,6 +1,6 @@
 # CuRmlGUI / RmlUi 踩坑记录
 
-> 实现「把游戏 UGUI 界面替换成 CuRmlGUI 液态玻璃」过程中遇到的全部问题。
+> 实现「把游戏 UGUI 界面替换成 CuRmlGUI 玻璃 UI」过程中遇到的全部问题。
 > 重点是：**RmlUi 支持某个效果，但不接受现代浏览器写法**，需要变通。
 > 每个问题都标注了「现代写法 → RmlUi 写法 → 验证方式」。
 
@@ -90,11 +90,11 @@
 ### 2.3 GPU glass 与 RmlUi 层的关系
 - `EnableGpuGlass(ids)` 是 Unity 侧用 `Graphics.DrawMeshNow` 画圆角磨砂网格，和 RmlUi 的 IMGUI 输出是两层，**不会**影响 RmlUi 的纹理/图标（曾误判成「只有第一个图标」，真因见 1.5 的几何句柄复用）。
 - `CornerRadius` 是**单个值**，对所有 id 生效并 clamp 到 `min(w,h)/2`：所以同一个值（如 300）在 600×600 上是大圆、在 120×120 上是小圆，正好可用。
-- GPU glass 只负责磨砂；圆角/描边/阴影仍必须由 CSS 的 `border-radius` / `box-shadow` 提供，两者要对齐。
+- GPU 玻璃的磨砂档只负责模糊、液态档只负责折射；圆角/描边/阴影仍必须由 CSS 的 `border-radius` / `box-shadow` 提供，两者要对齐。
 
 ### 2.4 cull 原生 UI 仍会拦截点击
 - `CanvasRenderer.cull = true` 只隐藏**绘制**，`GraphicRaycaster` 仍会拦截点击（与 RmlUi 的点击冲突/双触发）。
-- 变通：同时关掉对应 `GraphicRaycaster`（`enabled = false`），或用输入拦截层（仿 LiquidGlassDemo 的 Input Blocker）。
+- 变通：同时关掉对应 `GraphicRaycaster`（`enabled = false`），或用输入拦截层（仿 FrostedGlassDemo 的 Input Blocker）。
 
 ### 2.5 点击代理要覆盖多种交互机制
 - 标准 `Button.onClick`。

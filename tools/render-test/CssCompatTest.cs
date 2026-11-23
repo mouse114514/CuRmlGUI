@@ -134,7 +134,7 @@ namespace CuRmlGUI.RenderTest
             CssCompat.Rewrite(".a{text-shadow:1px 1px 3px #fff}", true, warn);
             f += Check(warns.Count > 0, "blur-drop warning emitted");
 
-            // 与 LiquidGlassDemo 的 .compat 卡片完全一致的写法：
+            // 与 FrostedGlassDemo 的 .compat 卡片完全一致的写法：
             // 浏览器属性被重写，.card 的原生 decorator 多行渐变不受影响，整体仍良构。
             string demo = @"
 .card {

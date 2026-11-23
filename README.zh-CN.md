@@ -30,9 +30,14 @@ SkiaSharp 负责将绘制指令光栅化并合成为位图，再由一张 Unity 
 - **与官方 RmlUi 后端保持一致的渲染接口。** 裁剪区域、用于圆角裁剪的遮罩、离屏图层、
   `filter` 与 `backdrop-filter`、`mask-image`、渐变着色器以及二维变换，均通过把
   `RmlUi_Renderer_GL3` 的每个回调映射到等价的 Skia 操作来实现。
-- **GPU 液态玻璃。** 调用 `EnableGpuGlass` 即可为指定元素添加圆角、模糊且带边缘折射的
-  玻璃面板，全部在 GPU 上完成：画面先被捕获到渲染纹理，再在八分之一分辨率上经过
-  八抽头可分离模糊，最后由程序化圆角矩形网格采样。全过程无需 CPU 回读，也无需自定义着色器。
+- **GPU 玻璃，两种材质。** 调用 `EnableGpuGlass` 即可为指定元素添加圆角玻璃，全部在
+  GPU 上合成。默认档 `GlassMode.Frosted` 把画面捕获到渲染纹理，再在八分之一分辨率上
+  经过八抽头可分离模糊（磨砂）；`GlassMode.Liquid` 完全跳过模糊，改用圆角矩形 SDF 与
+  斯涅尔定律逐顶点烘出折射位移，让背景在边缘像透镜一样被弯折。两种档位都没有 CPU
+  回读，也不需要自定义着色器。
+- **两套主题预设。** `FrostedGlassTheme.Css` 是磨砂观感（灰雾填充 + 柔和描边）；
+  `LiquidGlassTheme.Css` 是 Apple「液态玻璃」观感：几乎不留 tint、1px 硬亮边、胶囊按钮，
+  配液态档使用。两者都追加到 `LoadDocument`（集成指南 §7.5）。
 - **按需渲染。** 只有当输入、文档变更或动画确实需要时才重新渲染并上传纹理，
   `MaxRenderFps` 用于限制重绘频率。
 - **内置字体。** 随插件发行 Liberation Sans 与 Unifont CJK 子集，
@@ -145,8 +150,8 @@ dotnet run --project tools\render-test -c Release
 
 ## 演示页与配置
 
-`src/Presentation/LiquidGlassDemo.cs` 是一个可选的演示页，风格接近 iOS 控制中心：
-两列玻璃卡片、渐变高光、GPU 液态玻璃、圆角裁剪与表单控件。相关配置位于
+`src/Presentation/FrostedGlassDemo.cs` 是一个可选的演示页，风格接近 iOS 控制中心：
+两列磨砂玻璃卡片、渐变高光、GPU 玻璃、圆角裁剪与表单控件。相关配置位于
 `BepInEx/config/com.cu.curmlgui.cfg` 的 `[Spike]` 段。
 
 | 键 | 默认值 | 说明 |
@@ -155,7 +160,7 @@ dotnet run --project tools\render-test -c Release
 | `AutoShow` | `false` | 启动后直接显示，无需按键 |
 | `ToggleKey` | `F1` | 显示或隐藏演示页的按键 |
 | `DpiScale` | `1` | dp 到像素的比例，仅影响 `dp` 单位；`px` 为绝对像素 |
-| `Glass` | `true` | 是否启用 GPU 液态玻璃 |
+| `Glass` | `true` | 是否启用 GPU 玻璃（磨砂档） |
 
 ## 性能
 

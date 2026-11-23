@@ -75,8 +75,8 @@ public sealed class MyOverlay : MonoBehaviour
 }
 ```
 
-若需要液态玻璃，在载入文档后调用 `_view.EnableGpuGlass(new[] { "panel" });`，
-详见 7.1 节。
+若需要玻璃背景，在载入文档后调用 `_view.EnableGpuGlass(new[] { "panel" });`
+（默认磨砂档；液态档传 `GlassMode.Liquid`），详见 7.1 节。
 
 ## 3. 生命周期与线程
 
@@ -126,21 +126,35 @@ view.TextInputCodepoint(codePoint);
 - `view.TakeRenderStats()` 返回各阶段耗时（`draw`、`composite`、`mask`、`layers`），
   用于诊断。
 
-## 7. 液态玻璃与背景模糊
+## 7. 玻璃与背景模糊
 
-### 7.1 GPU 液态玻璃（推荐）
+### 7.1 GPU 玻璃：磨砂与液态两档
 
-库内置的玻璃可生成带真实模糊与边缘折射的圆角面板，全部在 GPU 上完成。
-它既不需要 CPU 回读，也不依赖 `backdrop-filter`，并且不使用自定义着色器。
+库内置的玻璃把圆角面板、背景合成与边缘处理全部放在 GPU 上完成：不需要 CPU 回读，
+不依赖 `backdrop-filter`，也不使用自定义着色器。材质分两档 —— 它们是两种不同的
+光学现象，不是同一材质的强弱参数：
+
+| 档位 | 做法 | 观感 |
+| --- | --- | --- |
+| `GlassMode.Frosted`（默认） | 抓屏 → 1/8 分辨率八抽头可分离模糊 → 圆角网格；边框 UV 外偏移做轻微边缘折射 | 磨砂玻璃：背景被糊成雾，只剩大色块 |
+| `GlassMode.Liquid` | 抓屏**完全不模糊** → 圆角矩形 SDF + 斯涅尔定律烘出逐顶点折射位移 → 叠加菲涅尔亮边 | 液态玻璃：背景细节全保留，但被压缩、放大、弯折；中心是平的，只有边缘像透镜 |
 
 ```csharp
+// 磨砂（默认）：圆角 + 真实高斯模糊
 var glass = view.EnableGpuGlass(new[] { "card-weather", "card-music" });
 glass.CornerRadius     = 30;   // 圆角半径，单位为屏幕像素
 glass.BlurStepPixels   = 1f;   // 采样间距，单位为 1/8 分辨率像素；1 表示无重影
-glass.RefractionPixels = 5f;   // 边缘折射强度，单位为屏幕像素
+glass.RefractionPixels = 5f;   // 边框 UV 外偏移（轻微边缘折射）
+
+// 液态：圆角 + 真实折射，零模糊
+var lens = view.EnableGpuGlass(new[] { "card-weather" }, GlassMode.Liquid);
+lens.RefractionThickness = 0f;    // 折射带宽度；0 = 自动（短边 35%，夹在 8~160px）
+lens.RefractionIndex     = 1.5f;  // 折射率；1 = 不折射
+lens.RefractionStrength  = 0.08f; // 位移 = 系数 × 屏幕高
+lens.RimIntensity        = 0.85f; // 菲涅尔高光边强度（光从上方偏左来）
 ```
 
-`Update()` 每帧把面板对齐到对应元素并执行模糊，`PresentOnGui()` 负责呈现。
+`Update()` 每帧把面板对齐到对应元素并合成背景，`PresentOnGui()` 负责呈现。
 它固定的顺序是：以 `alpha = 0` 绘制一次界面、把画面捕获到渲染纹理、绘制玻璃网格、
 再绘制界面纹理。由于捕获发生在玻璃绘制之前，玻璃不会把自身捕获进去。
 
@@ -148,10 +162,14 @@ glass.RefractionPixels = 5f;   // 边缘折射强度，单位为屏幕像素
 
 - 每个启用的视图会持有若干张全屏渲染纹理，1080p 下约 25 MB，
   因此建议每个屏幕只启用一个视图。
-- 卡片应保持透明或极淡的背景，只绘制文字、边框与高光；模糊背景由玻璃网格提供。
-- 覆盖层隐藏期间可将 `glass.Visible` 设为 false，以跳过捕获、模糊与绘制。
+- 卡片应保持透明或极淡的背景，只绘制文字、边框与高光；模糊/折射背景由玻璃网格提供。
+- 覆盖层隐藏期间可将 `glass.Visible` 设为 false，以跳过捕获、合成与绘制。
 - 该路径依赖 IMGUI 的 `OnGUI` 合帧机制。若界面不使用 IMGUI 呈现，
   请改用 7.2 节的 CPU 路径。
+- 液态档的位移是**逐顶点算好烘进 UV** 的（所以不需要自定义着色器），代价是没有色散、
+  也没有相邻面板的平滑融合；参数取舍与 ReGlass 的逐项对照见
+  [LIQUID-GLASS.md](LIQUID-GLASS.md)。反射亮边由 CSS 的 `box-shadow: inset` 与
+  玻璃层的 rim pass 共同构成，两者都要留。
 
 ### 7.2 注入背景（CPU 备用方案）
 
@@ -217,27 +235,33 @@ view.CssCompatEnabled = false;   // 默认 true
 `box-shadow` 支持 `inset`、模糊、扩散与逗号分隔的多重阴影。外阴影需要有非零偏移
 或扩散才可见，因为 RmlUi 会把它裁剪到边框盒之外。
 
-### 7.5 Liquid Glass 主题预设
+### 7.5 玻璃主题预设（磨砂 / 液态）
 
-`LiquidGlassTheme.Css` 是一套现成的 Apple「液态玻璃」样式，针对暗色、有内容的背景
-（如游戏画面）调校。直接拼进 `LoadDocument` 即可用：
+两套预设都是纯 CSS + GPU 玻璃层的组合，类名契约相同（`.card` / `.lg-button` /
+`input[type=checkbox]` / `input[type=range]`），**换主题 = 换一行 CSS + 换
+`GlassMode`**，文档结构不动。二者互斥，不要拼接。
 
 ```csharp
-view.EnableGpuGlass(new[] { "card-1" });          // 卡片透出背后的游戏画面并模糊
+// 磨砂：灰雾填充 + 柔和描边，配 GlassMode.Frosted
+view.EnableGpuGlass(new[] { "card-1" });
+view.LoadDocument(rml, FrostedGlassTheme.Css + myCss);
+
+// 液态：几乎不留 tint + 1px 硬亮边 + 胶囊按钮，配 GlassMode.Liquid
+view.EnableGpuGlass(new[] { "card-1" }, GlassMode.Liquid);
 view.LoadDocument(rml, LiquidGlassTheme.Css + myCss);
 ```
 
-它覆盖以下选择器（与内置 `DefaultControlsCss` 同一批选择器，因此附加后会覆盖默认控件外观）：
+它们覆盖以下选择器（与内置 `DefaultControlsCss` 同一批选择器，因此附加后会覆盖默认控件外观）：
 
-| 选择器 | 外观 |
-| --- | --- |
-| `.card` | 半透明玻璃面板：边缘一圈内高光（顶部最亮）、135° 对角光泽、24px 外阴影。配合 GPU 玻璃可透出模糊背景。 |
-| `.lg-button` | 暗玻璃按钮：白字、1px 亮边、顶部内高光、外阴影；`:active` 按下凹陷。 |
-| `input[type=checkbox]` | 暗玻璃方块；未选中变暗（关），选中略亮；`:active` 凹陷。 |
-| `input[type=range]` | 透明凹槽 + 略亮的进度 + 与进度同色的玻璃圆钮；`:active` 圆钮变暗并凹陷。 |
+| 选择器 | 磨砂（`FrostedGlassTheme`） | 液态（`LiquidGlassTheme`） |
+| --- | --- | --- |
+| `.card` | 半透明玻璃面板：tint α≈0.12、边缘一圈内高光（顶部最亮）、135° 对角光泽、24px 外阴影 | 极淡 tint（α≈0.06）、1px 硬亮边、160° 斜向光泽、几乎无内阴影（立体感来自折射） |
+| `.lg-button` | 暗玻璃按钮：白字、1px 亮边、顶部内高光、外阴影；`:active` 按下凹陷 | 胶囊按钮（`border-radius: 999px`）、α≈0.05、文字投影保证可读；`:active` 只做轻微收缩 |
+| `input[type=checkbox]` | 暗玻璃方块；未选中变暗，选中略亮；`:active` 凹陷 | 透明凹槽 + 亮边；靠「勾选才亮」表达状态，不靠变暗 |
+| `input[type=range]` | 透明凹槽 + 略亮的进度 + 与进度同色的玻璃圆钮 | 透明轨道（只有 1px 亮线）+ 玻璃圆钮 |
 
-该预设面向**暗色背景**。若用在浅色背景，需自行覆盖 tint（`background-color`）与文字颜色。
-它是纯 CSS，有无 GPU 玻璃都能用（GPU 玻璃只是给 `.card` 加上背后的模糊）。
+两套预设都面向**暗色背景**。若用在浅色背景，需自行覆盖 tint（`background-color`）与文字颜色。
+纯 CSS 部分有无 GPU 玻璃都能用；GPU 玻璃只是把背后的画面抹掉（磨砂）或弯折（液态）。
 
 ## 8. 自定义滤镜
 
@@ -306,7 +330,7 @@ bool block = view.ShouldBlockInput(x, y);   // 内部即 Context::GetElementAtPo
 这样 EventSystem 会优先命中该图像，游戏便收不到这次点击。指针离开可交互元素后
 应立即关闭该层。
 
-演示页在 `LiquidGlassDemo.EnsureInputBlocker` 与 `UpdateInputBlocker` 中实现了这一机制。
+演示页在 `FrostedGlassDemo.EnsureInputBlocker` 与 `UpdateInputBlocker` 中实现了这一机制。
 需要注意，直接读取 `Input.GetMouseButton` 的逻辑（例如世界交互与相机拖拽）
 无法通过 UGUI 拦截。
 
@@ -341,7 +365,7 @@ CSS 中必须指定 `font-family`，例如 `font-family: "Liberation Sans";`，
 
 ## 13. 参考
 
-- 演示页：`src/Presentation/LiquidGlassDemo.cs`。
+- 演示页：`src/Presentation/FrostedGlassDemo.cs`。
 - 最小消费方：`samples/CuRmlGuiSample/`。
 - 能力缺口：`docs/MISSING-FEATURES.zh-CN.md`。
 - 架构与渲染语义：`docs/ARCHITECTURE.zh-CN.md`。

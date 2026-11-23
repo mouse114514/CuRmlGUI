@@ -15,8 +15,8 @@ namespace CuRmlGUI
     ///   var view = new WebGuiView(1280, 720);   // 创建上下文 + 离屏位图
     ///   view.LoadFont(pathToTtf);               // 加载字体（含 CJK）
     ///   view.LoadDocument(rml, rcss);           // 载入文档
-    ///   view.EnableGpuGlass("card-a", "card-b");// 可选：GPU 液态玻璃（推荐）
-    ///   每帧: view.Update();                    // 有变化才重绘并上传纹理（并驱动玻璃模糊）
+    ///   view.EnableGpuGlass(new[] { "card-a", "card-b" }); // 可选：GPU 玻璃（磨砂/液态）
+    ///   每帧: view.Update();                    // 有变化才重绘并上传纹理（并驱动玻璃合成）
     ///   呈现: view.PresentOnGui();              // 在 OnGUI 里画（含玻璃合成）
     ///
     /// 线程：所有方法必须在主线程调用（RmlUi 非线程安全，纹理上传也只能主线程）。
@@ -30,7 +30,7 @@ namespace CuRmlGUI
         private float _dpiScale = 1f;
         private bool _disposed;
 
-        // GPU 液态玻璃层（推荐的默认玻璃档位）。null = 未启用。
+        // GPU 玻璃层（磨砂 / 液态两种材质）。null = 未启用。
         private GpuGlassLayer _glass;
 
         // 按需渲染：还要在接下来多少帧重绘。
@@ -510,7 +510,7 @@ select selectbox option:hover {
             _compositor.ClearBackdrop();
         }
 
-        // ------------------------------------------------------------------ GPU 液态玻璃（推荐档位）
+        // ------------------------------------------------------------------ GPU 玻璃（磨砂 / 液态）
 
         /// <summary>当前 GPU 玻璃层；未启用时为 <c>null</c>。</summary>
         public GpuGlassLayer GpuGlass => _glass;
@@ -519,24 +519,29 @@ select selectbox option:hover {
         public bool HasGpuGlass => _glass != null;
 
         /// <summary>
-        /// 启用 GPU 液态玻璃（库推荐默认档位）：圆角裁剪、真实模糊、边缘折射，全部在 GPU 上完成，
-        /// 不读回 CPU、不需要 `backdrop-filter`。返回的层可继续调
-        /// <see cref="GpuGlassLayer.CornerRadius"/> / <see cref="GpuGlassLayer.BlurStepPixels"/> 等参数。
+        /// 启用 GPU 玻璃层：圆角裁剪 + 真实背景合成，全部在 GPU 上完成，
+        /// 不读回 CPU、不需要 `backdrop-filter`。
         ///
-        /// <para>每帧由 <see cref="Update"/> 自动对齐并模糊；呈现请改用 <see cref="PresentOnGui"/>。
+        /// <para><paramref name="mode"/> 选择材质：<see cref="Render.GlassMode.Frosted"/>（默认，
+        /// 高斯模糊磨砂）或 <see cref="Render.GlassMode.Liquid"/>（零模糊、SDF 透镜折射）。
+        /// 返回的层可继续调 <see cref="GpuGlassLayer.CornerRadius"/> /
+        /// <see cref="GpuGlassLayer.BlurStepPixels"/> / <see cref="GpuGlassLayer.RefractionStrength"/> 等参数。</para>
+        ///
+        /// <para>每帧由 <see cref="Update"/> 自动对齐并合成；呈现请改用 <see cref="PresentOnGui"/>。
         /// 一个屏幕建议只让一个视图启用（每个实例占用数张全屏 RT）。</para>
         ///
         /// <para>元素矩形由 RmlUi 以像素返回，无需额外缩放；视图像素与屏幕像素的差异
         /// （视图尺寸不等于屏幕时）由库在每帧自动换算。</para>
         /// </summary>
         /// <param name="elementIds">需要玻璃背景的元素 id（通常就是卡片）。</param>
-        public GpuGlassLayer EnableGpuGlass(IEnumerable<string> elementIds)
+        /// <param name="mode">材质档位（磨砂 / 液态）。</param>
+        public GpuGlassLayer EnableGpuGlass(IEnumerable<string> elementIds, GlassMode mode = GlassMode.Frosted)
         {
             ThrowIfDisposed();
 
             DisableGpuGlass();
 
-            var glass = new GpuGlassLayer();
+            var glass = new GpuGlassLayer { Mode = mode };
             glass.Attach(elementIds);
             _glass = glass;
             return glass;

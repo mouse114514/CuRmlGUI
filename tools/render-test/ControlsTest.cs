@@ -227,7 +227,7 @@ namespace CuRmlGUI.RenderTest
 </body>
 </rml>";
 
-        // 库默认深色主题（会被下方覆盖压掉）+ 演示页纯光影覆盖（与 LiquidGlassDemo.cs 保持一致）。
+        // 库默认深色主题（会被下方覆盖压掉）+ 演示页纯光影覆盖（与 FrostedGlassDemo.cs 保持一致）。
         private const string Css = @"
 body { width: 100%; height: 100%; background-color: __BG__; font-family: __FAMILY__; }
 #unchecked { position: absolute; left: 10px; top: 10px; }
@@ -245,7 +245,7 @@ input[type=range] slidertrack { height: 2px; margin-top: 8px; background: rgba(2
 input[type=range] sliderprogress { height: 2px; margin-top: 0px; background: #6ea8ff; border-radius: 1px; }
 input[type=range] sliderbar { width: 16px; height: 16px; margin-top: 1px; margin-left: -8px; margin-right: -8px; border-radius: 8px; background: #ffffff; }
 
-/* —— 演示页液态玻璃覆盖（与 LiquidGlassDemo.cs 一致：外阴影+内阴影塑形，无底部白色反光）—— */
+/* —— 演示页磨砂玻璃覆盖（与 FrostedGlassDemo.cs 一致：外阴影+内阴影塑形，无底部白色反光）—— */
 input[type=checkbox] {
   width: 20px; height: 20px; border-width: 0; border-radius: 6px;
   background-color: rgba(0,0,0,0.25);

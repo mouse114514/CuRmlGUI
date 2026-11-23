@@ -8,17 +8,17 @@ using UnityEngine.UI;
 namespace CuRmlGUI.Presentation
 {
     /// <summary>
-    /// iOS 风格「液态玻璃」演示页（默认关闭）。
+    /// iOS 风格「磨砂玻璃」演示页（默认关闭）。
     ///
     /// 它同时是渲染管线的端到端验证：
     ///   1) 原生 RmlUi → Skia 合成 → Unity 纹理（RGBA8888，bottom-up）；
-    ///   2) GPU 液态玻璃（库推荐默认档位）：alpha=0 合帧 → GPU 抓屏 → 1/8 密集 8 tap 模糊
-    ///      → 程序化圆角网格 + 边缘折射，整体零 CPU 读回、零自定义 shader；
+    ///   2) GPU 磨砂玻璃（<see cref="Render.GlassMode.Frosted"/>，库默认档位）：alpha=0 合帧 →
+    ///      GPU 抓屏 → 1/8 密集 8 tap 模糊 → 程序化圆角网格 + 边缘折射，整体零 CPU 读回、零自定义 shader；
     ///   3) clip mask（圆角裁剪）、gradient shader（高光/渐变）、表单控件与输入。
     ///
     /// 快捷键切换显隐；坐标以屏幕左上角为原点。配置段沿用 "[Spike]" 以兼容旧配置。
     /// </summary>
-    internal sealed class LiquidGlassDemo : MonoBehaviour
+    internal sealed class FrostedGlassDemo : MonoBehaviour
     {
         private KeyCode _toggleKey = KeyCode.F1;
         private float _dpiScale = 1f;
@@ -29,7 +29,7 @@ namespace CuRmlGUI.Presentation
         private bool _autoShow;
         private bool _autoShowDone;
 
-        // GPU 液态玻璃（库推荐默认档位）：抓屏 → 1/8 密集 8 tap 模糊 → 圆角网格，全在 GPU 上。
+        // GPU 磨砂玻璃（库默认档位）：抓屏 → 1/8 密集 8 tap 模糊 → 圆角网格，全在 GPU 上。
         private bool _glassEnabled = true;
 
         private WebGuiView _view;
@@ -105,7 +105,7 @@ namespace CuRmlGUI.Presentation
             catch (Exception e)
             {
                 _failed = true;
-                _log?.LogError("[CuRmlGUI] LiquidGlass demo update failed: " + e);
+                _log?.LogError("[CuRmlGUI] FrostedGlass demo update failed: " + e);
             }
         }
 
@@ -156,7 +156,7 @@ namespace CuRmlGUI.Presentation
                 _inputBlocker.SetActive(false);
             }
 
-            _log?.LogInfo("[CuRmlGUI] LiquidGlass demo " + (visible ? "shown" : "hidden"));
+            _log?.LogInfo("[CuRmlGUI] FrostedGlass demo " + (visible ? "shown" : "hidden"));
         }
 
         // ------------------------------------------------------------------ 输入拦截层
@@ -234,9 +234,9 @@ namespace CuRmlGUI.Presentation
             _view.ElementEvent += (type, id) => _log?.LogInfo($"[CuRmlGUI] event: {type} / {id}");
 
             if (!_view.LoadDocument(PageRml, PageCss.Replace("__FAMILY__", _fontFamily)))
-                _log?.LogError("[CuRmlGUI] LiquidGlass document failed to load.");
+                _log?.LogError("[CuRmlGUI] FrostedGlass document failed to load.");
 
-            // GPU 液态玻璃：库推荐的默认档位（圆角 + 真实模糊 + 边缘折射，零自定义 shader）。
+            // GPU 磨砂玻璃：库默认档位（圆角 + 真实模糊 + 边缘折射，零自定义 shader）。
             if (_glassEnabled)
                 _view.EnableGpuGlass(GlassIds).Visible = _visible;
         }
@@ -250,7 +250,7 @@ namespace CuRmlGUI.Presentation
         private void LoadFonts()
         {
             // 1) 优先使用随插件发行的子集字体：Latin 主字体 + CJK 回退字体。
-            string dir = Path.GetDirectoryName(typeof(LiquidGlassDemo).Assembly.Location);
+            string dir = Path.GetDirectoryName(typeof(FrostedGlassDemo).Assembly.Location);
             string latin = Path.Combine(dir, "assets", "fonts", "curmlgui-latin.ttf");
             string cjk = Path.Combine(dir, "assets", "fonts", "curmlgui-cjk.otf");
 
@@ -472,7 +472,7 @@ body { width: 100%; height: 100%; font-family: __FAMILY__; pointer-events: none;
 
 #widgets { display: flex; flex-wrap: wrap; width: 660px; justify-content: center; pointer-events: none; }
 
-/* 液态玻璃：GPU 玻璃层负责模糊/圆角；RmlUi 只画文字、边框与高光 */
+/* 磨砂玻璃：GPU 玻璃层负责模糊/圆角；RmlUi 只画文字、边框与高光 */
 .card {
   pointer-events: auto;             /* 组件默认可拦截；容器/body 已声明 none */
   background-color: rgba(255,255,255,0.12);        /* 玻璃 tint（半透明） */
@@ -538,7 +538,7 @@ body { width: 100%; height: 100%; font-family: __FAMILY__; pointer-events: none;
 .s-label { width: 44px; font-size: 13px; color: rgba(255,255,255,0.72); }
 .cc-slider input { flex: 1; }
 
-/* ==== 控制中心：液态玻璃控件——外阴影浮起 + 内阴影厚度/凹陷 + 顶部高光 + 底部白灰环境光 ====
+/* ==== 控制中心：磨砂玻璃控件——外阴影浮起 + 内阴影厚度/凹陷 + 顶部高光 + 底部白灰环境光 ====
    底部用适中的白色（rgba(255,255,255,0.25~0.30)）做环境光反光，避免过亮发假也避免看不见。
    状态：未选中内部变暗（关闭）；选中略亮；按下（:active）加深内暗、去掉环境光/外阴影 = 凹进去。
    滑块子元素只用视觉属性，不加 display/position。 */
