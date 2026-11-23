@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using CuRmlGUI.Render;
 using SkiaSharp;
@@ -10,19 +11,24 @@ namespace CuRmlGUI.RenderTest
     ///
     /// <para>之前的折射测试只验了公式（<see cref="GlassRefraction"/>），没有验「网格画出来长什么样」。
     /// 公式对、UV 烘错，画面依然是平的。所以这里把 <see cref="GlassMeshBuilder"/> 生成的
-    /// <b>同一份网格</b>（游戏里也是它）做软件光栅化：逐三角形重心插值 UV → 双线性采样背景。
+    /// <b>同一份网格</b>（游戏里也是它）做软件光栅化：逐三角形重心插值 UV → 双线性采样背景。</para>
     ///
     /// <para><b>怎么量。</b>背景图的 R 通道编码「源 x 坐标」、G 通道编码「源 y 坐标」
     /// （<c>R = x/(W-1)*255</c>）。于是任何一次采样都能把「它到底采了背景的哪个位置」读回来，
     /// 精度 ±0.4px。断言就变成：</para>
     /// <list type="bullet">
     /// <item>面板中心：读到的是<b>同一位置</b>（平玻璃，没折射）；</item>
-    /// <item>左/上/右/下边缘：读到的是<b>朝面板内部偏移</b>的位置（方向正确，不会往外翻）；</item>
-    /// <item>偏移量与 <see cref="GlassRefraction"/> 的解析值一致（±3px），证明是<b>同一套场</b>；</item>
+    /// <item>左/上/右/下边缘：读到的是<b>朝面板内部偏移</b>的位置（方向正确，不会往外翻），
+    ///   且偏移量与 <see cref="GlassRefraction.ReGlassDisplacement"/> 的解析值一致（±4px）；</item>
+    /// <item><b>色散</b>：同一边缘点用 R / G / B 三套 UV 各栅格化一次，红通道偏移最大、
+    ///   蓝最小（ReGlass 的 <c>NR=0.985 / NG=1.000 / NB=1.015</c>）—— 这是边缘彩边的来源；</item>
     /// <item>离边缘超过厚度：回到同一位置（中心必须是干净的）；</item>
-    /// <item>高光边：上边缘亮于下边缘（光从上方来）。</item>
+    /// <item>高光边：上、下边缘都有亮边（ReGlass 菲涅尔是<b>方向无关</b>的边缘发光，
+    ///   不像旧实现那样「光从上方来」），且量级接近；</item>
+    /// <item><b>胶囊形</b>：圆角 = min(宽,高)/2，锐角拐角处没有顶点（拐角被磨圆了）；</item>
+    /// <item><b>外阴影</b>：阴影网格确实延伸到面板轮廓<b>之外</b>，且那里 alpha 非零。</item>
     /// </list>
-    /// <para>同时输出 PNG：<c>liquid-glass-refraction.png</c>（折射）与
+    /// <para>同时输出 PNG：<c>liquid-glass-refraction.png</c>（G/中性通道折射）与
     /// <c>liquid-glass-full.png</c>（折射 + 高光边）。</para>
     /// </summary>
     internal static class LiquidGlassRenderTest
@@ -30,10 +36,12 @@ namespace CuRmlGUI.RenderTest
         private const int W = 640;
         private const int H = 360;
 
-        // 被测面板：放在画面中间，圆角 28，厚度自动（140 * 0.35 = 49）。
+        // 被测面板：放在画面中间。液态档圆角 = 胶囊形 = min(宽,高)/2 = 70（ReGlass 的
+        // cornerRadiusPx = 0.5*min(w,h)）；厚度默认 13.15px（ReGlass defaultRefThickness）；
+        // 折射率 1.4（ReGlass defaultRefFactor）。
         private const float PLeft = 170f, PTop = 110f, PWidth = 300f, PHeight = 140f;
-        private const float PRadius = 28f;
-        private const float PIndex = 1.5f;
+        private const float PRadius = 70f;
+        private const float PIndex = 1.4f;
 
         public static int Run(bool flip, string fontPath, string family)
         {
@@ -44,9 +52,9 @@ namespace CuRmlGUI.RenderTest
 
             var mesh = new GlassMesh();
             float thickness = GlassMeshBuilder.ResolveThickness(PWidth, PHeight, 0f);
-            float strength = GlassRefraction.DefaultStrength * H;
+            float strength = GlassRefraction.DefaultStrength;      // 0.08，位移在 ReGlassDisplacement 里乘屏幕高
             GlassMeshBuilder.BuildLiquid(mesh, PLeft, PTop, PWidth, PHeight, PRadius,
-                thickness, PIndex, strength, W, H);
+                thickness, PIndex, W, H, strength: strength);
 
             // —— 1) 拓扑 ——
             int expectVerts = GlassMeshBuilder.RingSteps * GlassMeshBuilder.PointsPerRing + 1;
@@ -54,51 +62,92 @@ namespace CuRmlGUI.RenderTest
                 $"拓扑：顶点数 = {expectVerts}（实际 {mesh.VertexCount}）");
             failures += Check(mesh.Indices.Count % 3 == 0 && mesh.Indices.Count > 0,
                 $"拓扑：索引数是 3 的倍数（{mesh.Indices.Count}）");
+            failures += Check(mesh.HasDispersion && mesh.RedUvs.Count == mesh.Uvs.Count
+                              && mesh.BlueUvs.Count == mesh.Uvs.Count,
+                "色散：R/B 三套 UV 与 G 一一对应");
 
             int maxIndex = 0;
             for (int i = 0; i < mesh.Indices.Count; i++) if (mesh.Indices[i] > maxIndex) maxIndex = mesh.Indices[i];
             failures += Check(maxIndex < mesh.VertexCount, "拓扑：索引不越界");
 
-            // —— 2) 画出来 ——
-            byte[] glassPixels = (byte[])backdrop.Clone();
-            Rasterize(mesh, backdrop, W, H, glassPixels);
+            // —— 2) 画出来（三通道各自用本通道 UV 栅格化）——
+            byte[] glassG = (byte[])backdrop.Clone();
+            Rasterize(mesh, mesh.Uvs, backdrop, W, H, glassG);
+            byte[] glassR = (byte[])backdrop.Clone();
+            Rasterize(mesh, mesh.RedUvs, backdrop, W, H, glassR);
+            byte[] glassB = (byte[])backdrop.Clone();
+            Rasterize(mesh, mesh.BlueUvs, backdrop, W, H, glassB);
 
             var rim = new GlassMesh();
             GlassMeshBuilder.BuildRim(rim, PLeft, PTop, PWidth, PHeight, PRadius, 1f, W, H);
-            byte[] fullPixels = (byte[])glassPixels.Clone();
-            Rasterize(rim, backdrop, W, H, fullPixels);
+            byte[] fullPixels = (byte[])glassG.Clone();
+            Rasterize(rim, rim.Uvs, backdrop, W, H, fullPixels);
 
-            SavePng(glassPixels, "liquid-glass-refraction.png");
+            var shadow = new GlassMesh();
+            GlassMeshBuilder.BuildShadow(shadow, PLeft, PTop, PWidth, PHeight, PRadius,
+                GlassRefraction.DefaultShadowExpand, GlassRefraction.DefaultShadowFactor,
+                GlassRefraction.DefaultShadowOffsetY, W, H);
+
+            SavePng(glassG, "liquid-glass-refraction.png");
             SavePng(fullPixels, "liquid-glass-full.png");
 
-            // —— 3) 中心 = 平玻璃（恒等映射）——
+            // —— 3) 中心 = 平玻璃（恒等映射），且三通道一致 ——
             float cx = PLeft + PWidth * 0.5f, cy = PTop + PHeight * 0.5f;
-            failures += Near(cx, cy, cx, cy, glassPixels, backdrop, 1.5f, "中心：采样点 = 自身（没折射）");
+            failures += Near(cx, cy, cx, cy, glassG, 1.5f, "中心：采样点 = 自身（没折射）");
+            failures += Near(cx, cy, cx, cy, glassR, 1.5f, "中心：R 通道 = 自身");
+            failures += Near(cx, cy, cx, cy, glassB, 1.5f, "中心：B 通道 = 自身");
 
             // 离边缘超过厚度（但不在正中）的位置也必须恒等：平玻璃区域要干净。
-            // 选在「内环矩形」里面（短边 140 − 2×49 = 42px 的中间带），才是真正的平玻璃区。
             failures += Near(PLeft + 60f, cy, PLeft + 60f, cy,
-                             glassPixels, backdrop, 1.5f, "厚度之外：采样点 = 自身（无折射）");
+                             glassG, 1.5f, "厚度之外：采样点 = 自身（无折射）");
 
-            // —— 4) 四边：朝内偏移，且量与解析场一致 ——
-            // 探测深度选 5px：既在强折射带内，又避开了掠射极限（0~2px 处 tan 变化太快，
-            // 顶点稀疏插值本来就该和解析值有零点几像素的差）。
-            const float depth = 5f;
+            // —— 4) 四边：朝内偏移，且量与解析场一致（G/中性通道）——
+            // 探测深度 3px：在强折射带内，又避开了掠射极限 0~2px 处顶点稀疏插值最粗的区域。
+            const float depth = 3f;
 
-            failures += Band(glassPixels, backdrop, PLeft + depth, cy, -1f, 0f,
-                thickness, strength, depth, "左边缘：朝内(右)折射");
-            failures += Band(glassPixels, backdrop, PLeft + PWidth - depth, cy, 1f, 0f,
-                thickness, strength, depth, "右边缘：朝内(左)折射");
-            failures += Band(glassPixels, backdrop, cx, PTop + depth, 0f, -1f,
-                thickness, strength, depth, "上边缘：朝内(下)折射");
-            failures += Band(glassPixels, backdrop, cx, PTop + PHeight - depth, 0f, 1f,
-                thickness, strength, depth, "下边缘：朝内(上)折射");
+            failures += Band(glassG, PLeft + depth, cy, -1f, 0f, thickness, strength, depth,
+                "左边缘：朝内(右)折射");
+            failures += Band(glassG, PLeft + PWidth - depth, cy, 1f, 0f, thickness, strength, depth,
+                "右边缘：朝内(左)折射");
+            failures += Band(glassG, cx, PTop + depth, 0f, -1f, thickness, strength, depth,
+                "上边缘：朝内(下)折射");
+            failures += Band(glassG, cx, PTop + PHeight - depth, 0f, 1f, thickness, strength, depth,
+                "下边缘：朝内(上)折射");
 
-            // —— 5) 高光边：光从上方来 → 上边缘比下边缘亮 ——
+            // —— 5) 色散：同一边缘点，R 偏移 > G 偏移 > B 偏移（ReGlass 的 NR/NG/NB）——
+            // (a) 精确版：直接读网格上边缘顶点的三套 UV（源 y 坐标 = uv.v × 屏幕高）。
+            //     这是色散被烘进网格的**确切**证据，不受 8-bit 读回量化影响。
+            float topV = FindTopEdgeV(mesh, cx, PTop, out float topRv, out float topBv);
+            failures += Check(topRv > topV + 1e-4f && topV > topBv + 1e-4f,
+                $"色散(网格UV)：上边缘顶点 源y R({topRv * H:0.0}) > G({topV * H:0.0}) > B({topBv * H:0.0})");
+
+            // (b) 渲染版：R 通道确实比 G 更往内偏（渲染出的图里能看见红往外推）。
+            //     G 与 B 在 8-bit 编码下可能同值（差 < 1px），所以只断言 R 明显分离 + B 不反超。
+            float ey = PTop + depth;
+            float syR = ReadY(glassR, (int)cx, (int)ey);
+            float syG = ReadY(glassG, (int)cx, (int)ey);
+            float syB = ReadY(glassB, (int)cx, (int)ey);
+            failures += Check(syR > syG + 0.2f, $"色散(渲染)：上边缘源 y R({syR:0.0}) > G({syG:0.0})");
+            failures += Check(syG >= syB - 0.5f, $"色散(渲染)：B 不反超 G（G {syG:0.0} vs B {syB:0.0}）");
+
+            // —— 6) 高光边：ReGlass 菲涅尔方向无关 → 上、下边缘都有亮边且量级接近 ——
             float rimTop = RimAlphaAt(rim, cx, PTop + 1f);
             float rimBottom = RimAlphaAt(rim, cx, PTop + PHeight - 1f);
-            failures += Check(rimTop > rimBottom + 10f,
-                $"高光边：上边缘({rimTop:0}) 亮于下边缘({rimBottom:0})");
+            failures += Check(rimTop > 25f && rimBottom > 25f,
+                $"高光边：上({rimTop:0})/下({rimBottom:0})边缘都有亮边（ReGlass 方向无关）");
+            failures += Check(Math.Abs(rimTop - rimBottom) < 20f,
+                $"高光边：上下量级接近（上 {rimTop:0} vs 下 {rimBottom:0}）");
+
+            // —— 7) 胶囊形：圆角 = min(宽,高)/2，锐角拐角被磨圆（该处没有顶点）——
+            failures += Check(MinCornerVertexDistance(PLeft, PTop, PRadius, mesh) > 5f,
+                "胶囊形：锐角拐角处无顶点（圆角 = min(宽,高)/2）");
+
+            // —— 8) 外阴影：阴影网格延伸到面板轮廓之外，且那里 alpha 非零 ——
+            float outsideLeft = PLeft - 6f;   // 面板左轮廓外 6px
+            float sa = ShadowAlphaAt(shadow, outsideLeft, cy);
+            failures += Check(sa > 0f, $"外阴影：左轮廓外 6px 有暗影（alpha={sa:0}）");
+            float saDeep = ShadowAlphaAt(shadow, PLeft - 60f, cy);   // 60px 外应几乎消失
+            failures += Check(saDeep < sa, $"外阴影：离轮廓越远越淡（6px={sa:0} > 60px={saDeep:0}）");
 
             Console.WriteLine(failures == 0 ? "  ALL LIQUID RENDER CHECKS PASSED" : $"  {failures} LIQUID RENDER CHECK(S) FAILED");
             return failures;
@@ -106,39 +155,77 @@ namespace CuRmlGUI.RenderTest
 
         /// <summary>
         /// 在 <paramref name="px"/>/<paramref name="py"/> 处读回「实际采到的源坐标」，
-        /// 与解析场 <c>p + offset</c> 比较，并检查偏移方向朝面板内部。
+        /// 与 <see cref="GlassRefraction"/> 的解析场比较，并检查偏移方向朝面板内部。
         /// </summary>
-        private static int Band(byte[] rendered, byte[] backdrop, float px, float py,
+        private static int Band(byte[] rendered, float px, float py,
                                 float nx, float ny, float thickness, float strength,
                                 float depth, string name)
         {
             int failures = 0;
 
-            // 解析场：与运行时完全同一个函数。
-            GlassRefraction.EdgeDisplacement(-depth, nx, ny, thickness, PIndex, strength, out float ox, out float oy);
+            // 解析场：与运行时完全同一个函数（玻璃单位 SDF + 各向异性位移）。
+            float glass = GlassRefraction.GlassUnitSdf(
+                px, py, PLeft, PTop, PWidth, PHeight, PRadius, H, out float gnx, out float gny);
+            GlassRefraction.ReGlassDisplacement(
+                glass, gnx, gny, thickness, PIndex, strength, W, H, out float ox, out float oy);
             float wantX = px + ox, wantY = py + oy;
 
             bool inward = (nx != 0f) ? Math.Sign(ox) == -Math.Sign(nx) : Math.Sign(oy) == -Math.Sign(ny);
             failures += Check(inward, $"{name}：偏移方向朝内（offset=({ox:0.0},{oy:0.0})）");
-            failures += Check(Math.Abs(ox) + Math.Abs(oy) > 4f, $"{name}：位移够大（{Math.Abs(ox) + Math.Abs(oy):0.0}px）");
-            failures += Near(wantX, wantY, px, py, rendered, backdrop, 3f, name + "：实际采样点与解析场一致");
+            failures += Check(Math.Abs(ox) + Math.Abs(oy) > 2f,
+                $"{name}：位移够大（{Math.Abs(ox) + Math.Abs(oy):0.0}px）");
+            failures += Near(wantX, wantY, px, py, rendered, 4f, name + "：实际采样点与解析场一致");
 
             return failures;
         }
 
         private static int Near(float wantSrcX, float wantSrcY, float atX, float atY,
-                                byte[] rendered, byte[] backdrop, float tolerance, string name)
+                                byte[] rendered, float tolerance, string name)
         {
             int ix = (int)atX, iy = (int)atY;
             if (ix < 0 || iy < 0 || ix >= W || iy >= H) return 1;
 
             Decode(rendered, ix, iy, out float gotX, out float gotY);
-            Decode(backdrop, (int)wantSrcX, (int)wantSrcY, out float expX, out float expY);
+            Decode(backdropRef(), (int)wantSrcX, (int)wantSrcY, out float expX, out float expY);
 
             float dx = Math.Abs(gotX - expX), dy = Math.Abs(gotY - expY);
             bool ok = dx <= tolerance && dy <= tolerance;
             Console.WriteLine($"  [{(ok ? "PASS" : "FAIL")}] {name}: 采到 ({gotX:0.0},{gotY:0.0})，期望 ({expX:0.0},{expY:0.0})");
             return ok ? 0 : 1;
+        }
+
+        private static byte[] _backdropCache;
+        private static byte[] backdropRef()
+        {
+            if (_backdropCache == null) _backdropCache = MakeBackdrop(W, H);
+            return _backdropCache;
+        }
+
+        private static float ReadY(byte[] px, int x, int y)
+        {
+            Decode(px, x, y, out _, out float sy);
+            return sy;
+        }
+
+        /// <summary>
+        /// 找网格里最接近 <paramref name="px"/>/<paramref name="py"/> 的顶点（应在面板上边缘），
+        /// 返回它的 G 通道源 y（uv.v × 屏幕高），并带出 R / B 通道的源 y —— 用于验证色散。
+        /// </summary>
+        private static float FindTopEdgeV(GlassMesh mesh, float px, float py,
+                                          out float redV, out float blueV)
+        {
+            int best = -1;
+            float bestD = float.MaxValue;
+            for (int i = 0; i < mesh.VertexCount; i++)
+            {
+                float dx = mesh.Positions[2 * i] - px;
+                float dy = mesh.Positions[2 * i + 1] - py;
+                float d = dx * dx + dy * dy;
+                if (d < bestD) { bestD = d; best = i; }
+            }
+            redV = mesh.RedUvs[2 * best + 1];
+            blueV = mesh.BlueUvs[2 * best + 1];
+            return mesh.Uvs[2 * best + 1];
         }
 
         /// <summary>把背景图的 R/G 通道解码成「源坐标」。</summary>
@@ -172,8 +259,9 @@ namespace CuRmlGUI.RenderTest
 
         /// <summary>
         /// 软件光栅化：逐三角形重心插值 UV（与 GPU 的线性插值一致），双线性采样背景，按顶点 alpha 混合。
+        /// <paramref name="uvs"/> 是本趟用的 UV 列表（G 用 <see cref="GlassMesh.Uvs"/>，R/B 用各自通道）。
         /// </summary>
-        private static void Rasterize(GlassMesh mesh, byte[] src, int w, int h, byte[] dst)
+        private static void Rasterize(GlassMesh mesh, List<float> uvs, byte[] src, int w, int h, byte[] dst)
         {
             for (int t = 0; t < mesh.Indices.Count; t += 3)
             {
@@ -195,9 +283,9 @@ namespace CuRmlGUI.RenderTest
                 if (maxX > w - 1) maxX = w - 1;
                 if (maxY > h - 1) maxY = h - 1;
 
-                double u0 = mesh.Uvs[2 * i0], v0 = mesh.Uvs[2 * i0 + 1];
-                double u1 = mesh.Uvs[2 * i1], v1 = mesh.Uvs[2 * i1 + 1];
-                double u2 = mesh.Uvs[2 * i2], v2 = mesh.Uvs[2 * i2 + 1];
+                double u0 = uvs[2 * i0], v0 = uvs[2 * i0 + 1];
+                double u1 = uvs[2 * i1], v1 = uvs[2 * i1 + 1];
+                double u2 = uvs[2 * i2], v2 = uvs[2 * i2 + 1];
                 double a0 = mesh.Alphas[i0] / 255.0, a1 = mesh.Alphas[i1] / 255.0, a2 = mesh.Alphas[i2] / 255.0;
 
                 for (int y = minY; y <= maxY; y++)
@@ -260,7 +348,7 @@ namespace CuRmlGUI.RenderTest
             return (byte)Math.Round(top * (1 - ty) + bot * ty);
         }
 
-        /// <summary>读网格在某个屏幕位置附近的插值 alpha（用于「上边缘更亮」这类方向性断言）。</summary>
+        /// <summary>读网格在某个屏幕位置附近的插值 alpha（用于「亮边存在」这类方向性断言）。</summary>
         private static float RimAlphaAt(GlassMesh mesh, float px, float py)
         {
             float best = 0f;
@@ -273,6 +361,36 @@ namespace CuRmlGUI.RenderTest
                     float a = mesh.Alphas[i];
                     if (a > best) best = a;
                 }
+            }
+            return best;
+        }
+
+        private static float ShadowAlphaAt(GlassMesh mesh, float px, float py)
+        {
+            float best = 0f;
+            for (int i = 0; i < mesh.VertexCount; i++)
+            {
+                float dx = mesh.Positions[2 * i] - px;
+                float dy = mesh.Positions[2 * i + 1] - py;
+                if (dx * dx + dy * dy < 9f)
+                {
+                    float a = mesh.Alphas[i];
+                    if (a > best) best = a;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>到「锐角拐角」(cx,cy) 的最近顶点距离 —— 胶囊形下应大于圆角半径的相当比例。</summary>
+        private static float MinCornerVertexDistance(float cx, float cy, float r, GlassMesh mesh)
+        {
+            float best = float.MaxValue;
+            for (int i = 0; i < mesh.VertexCount; i++)
+            {
+                float dx = mesh.Positions[2 * i] - cx;
+                float dy = mesh.Positions[2 * i + 1] - cy;
+                float d = (float)Math.Sqrt(dx * dx + dy * dy);
+                if (d < best) best = d;
             }
             return best;
         }

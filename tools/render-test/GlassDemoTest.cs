@@ -197,11 +197,5 @@ namespace CuRmlGUI.RenderTest
         {
             NativeMethods.wg_get_element_box(ctx, Utf8.ToNullTerminated(id), out x, out y, out w, out h);
         }
-
-        private static int Check(bool ok, string name)
-        {
-            Console.WriteLine($"  [{(ok ? "PASS" : "FAIL")}] {name}");
-            return ok ? 0 : 1;
-        }
     }
 }

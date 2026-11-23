@@ -85,7 +85,7 @@ RmlUi 本身没问题，问题在**渲染管线是「整篇文档级脏判定 + 
 | 4 | 库没有统一动画/时间线 API | 现在动画靠模组手写 `pauseProgress`；RmlUi `transition` 走属性 → 会重绘，不能当动效方案 |
 | 5 | 玻璃只支持「世界静止」 | 运动场景要每帧抓屏+高斯（只有 `FastMode` 半速）；没有脏区玻璃 |
 | 6 | 记录遍在 filter/backdrop 文档上重复合成 | 需要真正的「只记录不执行」模式（box-shadow 纹理必须真跑，需区分） |
-| 7 | 材质没有真折射/色散 | 现在是边缘 UV 偏移 + 模糊；参考实现的 `feDisplacementMap` 等价物没做 |
+| 7 | 液态玻璃没有「玻璃融合」/hover 光晕 | ReGlass 的 `opSmoothUnion` + `RIM_LIGHT_VEC` specular 只在 hover/focus 启用，我们按元素矩形独立成网格 |
 | 8 | `_forceFull` 在纹理内容替换时整帧重绘 | 正确但可再收窄 |
 | 9 | **只替换了暂停菜单** | 见第 4 节清单 |
 | 10 | 皮肤层没沉淀成库组件 | 槽位解析 / 点击代理 / tooltip 还是 `PauseMenuSkin` 单例写法，换面板要复制 |

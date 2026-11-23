@@ -142,9 +142,11 @@ is compressed and lensed near the rim. See
 
 What the liquid tier still does not model:
 
-- **Chromatic dispersion.** ReGlass shifts R/G/B by slightly different IORs; that
-  needs per-pixel work, which a vertex-baked UV mesh cannot express.
 - **Smooth union / merging** of nearby panes (the metaball-like blending of Apple's
-  liquid glass), and **hover deformation** of the surface.
+  liquid glass), and **hover/focus deformation** (`HoverScalePx`/`FocusScalePx`) plus
+  the `RIM_LIGHT_VEC` specular that ReGlass only enables on hover/focus.
 - The refraction is evaluated per vertex and interpolated across triangles, so a
   very thin band on a huge panel is smoother than ReGlass's per-pixel shader.
+- **Per-widget blur tiers** (`blurIndex` → `sampleBlur`): the liquid tier is
+  zero-blur by design (ReGlass `blurRadius(0)`); the frosted tier uses a global
+  blur strength rather than a per-widget choice.

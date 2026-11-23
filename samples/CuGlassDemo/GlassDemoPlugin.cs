@@ -18,10 +18,10 @@ namespace CuGlassDemo
     /// <list type="bullet">
     /// <item><b>F8</b> 显示 / 隐藏面板</item>
     /// <item><b>F9</b> 切换材质：磨砂（模糊） ⇄ 液态（折射，不模糊）</item>
-    /// <item><b>F10</b> 折射带厚度（0 = 自动，按面板短边 35%，夹在 8~160px）</item>
-    /// <item><b>F11</b> 折射位移强度（相对屏幕高度）</item>
-    /// <item><b>F12</b> 菲涅尔高光边强度</item>
-    /// <item><b>F7</b> 折射率（1.00 = 完全不折射，用来证明画面弯折来自折射而不是别的）</item>
+    /// <item><b>F10</b> 折射带厚度（0 = ReGlass 默认 13.15px）</item>
+    /// <item><b>F11</b> 折射位移强度（× 屏幕高度，ReGlass 默认 0.08）</item>
+    /// <item><b>F12</b> 菲涅尔高光边强度（方向无关）</item>
+    /// <item><b>F7</b> 折射率（1.00 = 完全不折射，用来证明画面弯折来自折射而不是别的；1.40 = ReGlass 默认）</item>
     /// </list>
     ///
     /// <para>看什么：磨砂档背景被糊成雾、只剩大色块；液态档背景细节全在，但边缘被压缩、
@@ -52,14 +52,14 @@ namespace CuGlassDemo
         private const int FrostedRadius = 28;
         private const int LiquidRadius = 30;
 
-        /// <summary>折射带厚度（px）。0 = 自动：面板短边的 35%，夹在 8~160px。</summary>
+        /// <summary>折射带厚度（px）。0 = ReGlass 默认 13.15px。</summary>
         private static readonly float[] ThicknessPresets = { 0f, 20f, 40f, 80f, 160f };
 
         /// <summary>位移强度（× 屏幕高度）。ReGlass 默认 0.08。</summary>
         private static readonly float[] StrengthPresets = { 0.02f, 0.04f, 0.08f, 0.12f, 0.20f };
 
-        /// <summary>折射率。1.0 表示不折射（对照组）。</summary>
-        private static readonly float[] IndexPresets = { 1.00f, 1.20f, 1.50f, 2.00f };
+        /// <summary>折射率。1.0 表示不折射（对照组）；1.40 是 ReGlass 默认 defaultRefFactor。</summary>
+        private static readonly float[] IndexPresets = { 1.00f, 1.20f, 1.40f, 1.50f, 2.00f };
 
         /// <summary>菲涅尔高光边强度。</summary>
         private static readonly float[] RimPresets = { 0f, 0.40f, 0.85f, 1.00f };
@@ -72,8 +72,8 @@ namespace CuGlassDemo
 
         private bool _liquid = true;
         private int _thickIdx = 0;      // auto
-        private int _strengthIdx = 2;   // 0.08
-        private int _iorIdx = 2;        // 1.50
+        private int _strengthIdx = 2;   // 0.08（ReGlass 默认）
+        private int _iorIdx = 2;        // 1.40（ReGlass 默认）
         private int _rimIdx = 2;        // 0.85
 
         public void Init(ManualLogSource log) => _log = log;

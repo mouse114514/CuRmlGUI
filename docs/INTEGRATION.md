@@ -165,21 +165,25 @@ glass never captures itself.
 
 ```csharp
 var glass = view.EnableGpuGlass(new[] { "panel" }, GlassMode.Liquid);
-glass.RefractionThickness = 0f;    // 0 = auto = min(w,h) * 0.35, clamped to [8,160]
-glass.RefractionIndex     = 1.5f;  // 1.3 ~ water, 1.5 ~ glass, 1.8+ ~ crystal
-glass.RefractionStrength  = 0.08f; // displacement ≈ strength * screen height
-glass.RimIntensity        = 1f;    // fresnel specular rim
+// 液态档默认全部按 ReGlass 默认值（不设也行）：胶囊圆角 + 三通道色散 + 菲涅尔亮边 + 外阴影。
+glass.RefractionThickness   = 0f;   // 0 = ReGlass 默认 13.15px（折射带宽度）
+glass.RefractionIndex       = 1.4f; // 折射率（ReGlass defaultRefFactor）
+glass.RefractionStrength    = 0.08f;// 位移 ≈ 0.08 × 屏幕高度（ReGlass 固定常数）
+glass.RefractionDispersion  = 7.0f; // 色散强度（0 = 关）
+glass.RimIntensity          = 0.2f; // 菲涅尔亮边（方向无关）
+glass.ShadowStrength        = 0.208f;// 外阴影
 ```
 
 Liquid mode **skips the blur entirely** (the captured frame is passed through as-is, which
 also costs one blit instead of a 20-blit blur pyramid, and removes the one-frame lag).
-The refraction field (rounded-rect SDF + Snell's law, see `GlassRefraction`) is baked into
+The refraction field (glass-unit SDF + Snell's law, see `GlassRefraction`) is baked into
 the vertex UVs of a ring-shaped mesh: a 9-ring band around the border plus two triangles in
 the middle, so vertex count stays ~800 regardless of panel size and is rebuilt only when the
-rectangle or parameters change.
+rectangle or parameters change. The panel is a **capsule** (`min(宽,高)/2`) and the
+**chromatic dispersion** is drawn as three opaque passes (R/G/B each at its own offset).
 
-Known difference from the reference implementation: no chromatic aberration
-(needs per-pixel sampling) and no smooth-union between overlapping panels.
+Known differences from the reference implementation: no smooth-union between overlapping
+panels and no hover/focus specular (`RIM_LIGHT_VEC`).
 
 Additional notes:
 

@@ -90,11 +90,11 @@ outColor = mix(outColor, vec4(fresTint,1.0), fresnelFactor * refFresFac * 0.7 * 
 
 | 层 | 组件 | 职责 |
 |---|---|---|
-| 数学 | `src/Render/GlassRefraction.cs` | 纯 float 计算：圆角矩形 SDF、斯涅尔位移、菲涅尔强度。**不依赖 Unity**，可离线回归测试。 |
+| 数学 | `src/Render/GlassRefraction.cs` | 纯 float 计算：玻璃单位 SDF（`GlassUnitSdf`）、斯涅尔位移（`ReGlassDisplacement`）、色散倍率（`DispersionScale`）、菲涅尔/眩光/阴影 alpha。**不依赖 Unity**，可离线回归测试。 |
 | 档位 | `src/Render/GlassMode.cs` | `Frosted` / `Liquid` 两个材质档位。 |
-| 几何 | `GpuGlassLayer.BuildLiquidMesh` | 把折射场烘进顶点 UV（环形细网格）。 |
-| 高光 | `GpuGlassLayer.BuildRimMesh` | 菲涅尔高光边（纯白 1×1 纹理 + 顶点 alpha）。 |
-| 样式 | `src/LiquidGlassTheme.cs` | 极淡 tint、1px 硬亮边、胶囊按钮、文字投影。 |
+| 几何 | `src/Render/GlassMeshBuilder.cs` | 把折射场烘进顶点 UV（环形细网格）：`BuildLiquid`（折射 + 色散三通道）、`BuildRim`（菲涅尔亮边）、`BuildShadow`（外阴影）。 |
+| 渲染 | `src/Render/GpuGlassLayer.cs` | 三趟色散合成、胶囊圆角、阴影层、菲涅尔亮边。 |
+| 样式 | `src/LiquidGlassTheme.cs` | 极淡 tint、1px 硬亮边、胶囊面板/按钮、文字投影。 |
 
 ### 3.2 为什么折射是「烘进网格顶点」而不是写在 shader 里
 
@@ -105,11 +105,16 @@ outColor = mix(outColor, vec4(fresTint,1.0), fresnelFactor * refFresFac * 0.7 * 
 于是把 `GlassRefraction` 的位移场**在 CPU 上算一次、烘进每个顶点的 UV**：
 
 ```
-顶点位置 p  →  SDF(p) → 法线 n → EdgeDisplacement(depth, n, ...) → 采样点 p+offset
+顶点位置 p  →  玻璃单位 SDF(p) → 法线 n → ReGlassDisplacement(depth, n, ...) → 采样点 p+offset
 顶点 UV = (p + offset) / 屏幕尺寸
 ```
 
 只要网格够细，顶点 UV 的线性插值就等价于逐像素位移。
+
+色散（R/G/B 三通道位移差）也一样：因为 `UI/Default` 只认一组顶点 UV，我们给同一个网格
+**烘三组 UV**（中性/绿 = `Uvs`，红 = `RedUvs`，蓝 = `BlueUvs`），画三趟，每趟用材质 `_Color`
+只挑一个颜色通道（`(1,0,0)` / `(0,1,0)` / `(0,0,1)`）—— 三趟都是不透明的直通混合，
+加起来就是「R/G/B 各采各的位置」的透镜。
 
 ### 3.3 网格形状：为什么是「环形带」
 
@@ -124,27 +129,41 @@ outColor = mix(outColor, vec4(fresTint,1.0), fresnelFactor * refFresFac * 0.7 * 
 
 ### 3.4 参数（`GpuGlassLayer`）
 
+全部默认值来自 ReGlass 的 `ReGlassConfig`（默认配置，未覆盖），不是随手挑的：
+
 | 参数 | 默认 | 含义 / 调法 |
 |---|---|---|
 | `Mode` | `Frosted` | 磨砂 / 液态。**液态不走高斯模糊**，抓屏后原样直通。 |
-| `RefractionThickness` | 0 = 自动 | 折射带宽度；自动 = `min(宽,高) × 0.35`，夹在 [8,160]。越厚越像整块玻璃砖。 |
-| `RefractionIndex` | 1.5 | 折射率。1.3 ≈ 水，1.5 ≈ 玻璃，1.8+ ≈ 水晶（边缘畸变极强）。 |
-| `RefractionStrength` | 0.08 | 位移 ≈ `强度 × 屏幕高度`。@1080p 边缘最大 ≈ 86px。 |
-| `RimIntensity` | 0 | 菲涅尔高光边强度（0 关，1 默认）。光从上方偏左来。 |
-| `CornerRadius` | 30 | 圆角半径（两种档位共用）。 |
+| `CapsuleRadius` | `true` | 液态圆角自动取 `min(宽,高)/2`（ReGlass 的 `cornerRadiusPx`），胶囊形面板/按钮。 |
+| `RefractionThickness` | 0 → 13.15px | 折射带宽度（像素）。`0` = ReGlass 默认 `defaultRefThickness = 13.15`。 |
+| `RefractionIndex` | 1.4 | 折射率（ReGlass `defaultRefFactor`）。1 = 不折射；1.4 ≈ 玻璃。 |
+| `RefractionStrength` | 0.08 | ReGlass 的固定常数；位移 ≈ `0.08 × 屏幕高度`（@1080p 边缘最大 ≈ 86px）。 |
+| `RefractionDispersion` | 7.0 | 色散强度（ReGlass `defaultRefDispersion`）。0 = 关（三通道同坐标）。 |
+| `RimIntensity` | 0.20 | 菲涅尔亮边强度（ReGlass `defaultRefFresnelFactor/100`）。0 = 关。方向无关。 |
+| `ShadowStrength` | 0.208 | 外阴影强度（ReGlass `defaultShadowFactor`）。0 = 关。 |
+| `CornerRadius` | 30 | 磨砂档圆角半径（液态档由 `CapsuleRadius` 接管）。 |
 
 ### 3.5 和 ReGlass 的差异（已知限制）
 
-- **没有色散**：三通道差异采样需要逐像素操作，网格顶点法做不到。这是当前唯一的观感缺口。
-- **没有平滑并集**：ReGlass 能把相邻玻璃「融」在一起，我们按元素矩形独立成网格。
-- **没有交互形变**：Apple/ReGlass 那种 hover 放大、按下回弹需要把指针位置传进 shader；
-  我们只能改网格（成本高）或改 CSS，所以默认不提供。
+- **没有平滑并集 / 镂空**：ReGlass 能把相邻玻璃「融」在一起（`opSmoothUnion`）、用 `opHardSubtract`
+  做镂空；我们按元素矩形独立成网格，不做布尔组合。
+- **没有交互形变与 hover/focus 光晕**：ReGlass 的 `RIM_LIGHT_VEC` specular、`HoverScalePx` /
+  `FocusScalePx` 只在 hover/focus（`hoverK/focusK`）时启用，需要把指针位置传进 shader；
+  我们只能改网格（成本高）或改 CSS，静态面板没有这些。**参考图里的「顶部强高光」来自
+  CSS 的 decorator 渐变 + 菲涅尔亮边，不是 shader 的定向光。**
+- **每 widget 独立模糊档位**（`blurIndex` → `sampleBlur`）：液态档 `blurRadius=0`，本库液态
+  直接用当帧抓屏，不做模糊；磨砂档的模糊强度是全局的，不是按元素。
 
 ---
 
 ## 4. 回归测试
 
 - `tools/render-test/GlassRefractionTest.cs`：SDF 距离/法线、位移方向恒朝内、随深度单调递减、
-  厚度处精确为 0、边界极限 `√(ior²−1)×强度`、折射率 1 与强度 0 完全无位移、全域无 NaN。
+  厚度处精确为 0、边界极限 `√(ior²−1)×0.08×sh`、各向异性 `×(sh/sw)`、色散倍率
+  `R=1.105/G=1.0/B=0.895`、菲涅尔/眩光/阴影边缘解析值、全域无 NaN。
+- `tools/render-test/LiquidGlassRenderTest.cs`：把 `GlassMeshBuilder` 生成的**同一份网格**
+  （游戏里也是它）软件光栅化，逐像素断言：中心恒等、四边朝内且与解析场 ±4px、
+  色散 R/G/B 三通道位移关系、菲涅尔上下边缘都有亮边、胶囊圆角、外阴影延伸到轮廓之外。
+  同时输出 `liquid-glass-refraction.png` / `liquid-glass-full.png` 供目检。
 - `tools/render-test/ThemeTest.cs`：两套主题的 CSS 契约，且**断言二者不相同**
   （防止某次改动把「液态」复制成「磨砂」）。

@@ -32,9 +32,10 @@ SkiaSharp 负责将绘制指令光栅化并合成为位图，再由一张 Unity 
   `RmlUi_Renderer_GL3` 的每个回调映射到等价的 Skia 操作来实现。
 - **GPU 玻璃，两种材质。** 调用 `EnableGpuGlass` 即可为指定元素添加圆角玻璃，全部在
   GPU 上合成。默认档 `GlassMode.Frosted` 把画面捕获到渲染纹理，再在八分之一分辨率上
-  经过八抽头可分离模糊（磨砂）；`GlassMode.Liquid` 完全跳过模糊，改用圆角矩形 SDF 与
-  斯涅尔定律逐顶点烘出折射位移，让背景在边缘像透镜一样被弯折。两种档位都没有 CPU
-  回读，也不需要自定义着色器。
+  经过八抽头可分离模糊（磨砂）；`GlassMode.Liquid` 完全跳过模糊，逐行照搬 ReGlass 的
+  `liquid_glass_gui.fsh`：玻璃单位圆角矩形 SDF + 斯涅尔定律逐顶点烘出折射位移
+  （各向异性、乘屏幕高），让背景在边缘像透镜一样被弯折；R/G/B 三通道各采各的位置
+  （色散彩边），面板取胶囊形。两种档位都没有 CPU 回读，也不需要自定义着色器。
 - **两套主题预设。** `FrostedGlassTheme.Css` 是磨砂观感（灰雾填充 + 柔和描边）；
   `LiquidGlassTheme.Css` 是 Apple「液态玻璃」观感：几乎不留 tint、1px 硬亮边、胶囊按钮，
   配液态档使用。两者都追加到 `LoadDocument`（集成指南 §7.5）。

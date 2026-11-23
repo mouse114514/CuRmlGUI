@@ -103,6 +103,79 @@ namespace CuRmlGUI.RenderTest
             }
             failures += Check(finite, "200×100 面板全域扫描无 NaN/Inf");
 
+            // ============================================================ ReGlass 对齐（新函数）
+            // 逐项对应 liquid_glass_gui.fsh 的解析值，不是随便挑的数。
+
+            // —— R1) 玻璃单位 SDF：中心 = −短半轴/屏幕高；边界外 10px = 10/屏幕高 ——
+            const float sh = 360f, sw = 640f;
+            float dg = GlassRefraction.GlassUnitSdf(left + w / 2f, top + h / 2f, left, top, w, h, r, sh,
+                out float gnxC, out float gnyC);
+            failures += Near(dg, -(h / 2f) / sh, 1e-4f, "玻璃单位 SDF：中心 = −(h/2)/屏幕高");
+
+            float dgOut = GlassRefraction.GlassUnitSdf(left - 10f, top + h / 2f, left, top, w, h, r, sh,
+                out float gnxL, out float gnyL);
+            failures += Near(dgOut, 10f / sh, 1e-4f, "玻璃单位 SDF：左边界外 10px = 10/屏幕高");
+            failures += Near(gnxL, -1f, 1e-3f, "玻璃单位 SDF：左外法线 = (−1,0)");
+
+            // —— R2) 边界位移极限 = √(ior²−1) × strength × 屏幕高（斯涅尔解析解）——
+            // 玻璃单位里 strength=0.08 是常数；ReGlassDisplacement 内部乘屏幕高转像素。
+            const float ior2 = 1.4f;
+            float edgeY = (float)(Math.Sqrt(ior2 * ior2 - 1.0) * GlassRefraction.DefaultStrength * sh);
+            GlassRefraction.ReGlassDisplacement(0f, 0f, -1f, 40f, ior2, GlassRefraction.DefaultStrength, sw, sh,
+                out float rx, out float ry);
+            failures += Near(ry, edgeY, 1.5f, $"上边缘位移 = √(ior²−1)×0.08×sh（{edgeY:0.0}px）");
+            failures += Check(Math.Abs(rx) < 1e-4f, "上边缘位移 x = 0");
+
+            // —— R3) 各向异性：横向位移 = 纵向 × (sh/sw) ——
+            GlassRefraction.ReGlassDisplacement(0f, -1f, 0f, 40f, ior2, GlassRefraction.DefaultStrength, sw, sh,
+                out float ax, out _);
+            failures += Near(ax, edgeY * (sh / sw), 1.5f, $"各向异性：左边缘位移 x = 纵向×(sh/sw)（{edgeY * (sh / sw):0.0}px）");
+
+            // —— R4) 位移随深度单调递减，到厚度处精确为 0 ——
+            bool mono2 = true, pos2 = true;
+            float prev2 = float.MaxValue;
+            for (int i = 0; i <= 20; i++)
+            {
+                float depth = 40f * i / 20f;
+                float glass = -depth / sh;
+                GlassRefraction.ReGlassDisplacement(glass, 0f, -1f, 40f, ior2, GlassRefraction.DefaultStrength,
+                    sw, sh, out float oyI, out _);
+                if (oyI > prev2 + 0.001f) mono2 = false;
+                if (oyI < -0.001f) pos2 = false;
+                prev2 = oyI;
+            }
+            failures += Check(mono2, "ReGlass：位移随深度单调递减");
+            failures += Check(pos2, "ReGlass：位移方向不反转");
+
+            GlassRefraction.ReGlassDisplacement(-40f / sh, 0f, -1f, 40f, ior2, GlassRefraction.DefaultStrength,
+                sw, sh, out float oyIn2, out _);
+            failures += Check(Math.Abs(oyIn2) < 1e-4f, "ReGlass：厚度处位移 = 0（中心平玻璃）");
+
+            // —— R5) 色散倍率：NR=0.985→1.105、NG=1.000→1、NB=1.015→0.895 ——
+            failures += Near(GlassRefraction.DispersionScale(GlassRefraction.DispersionR, 7.0f), 1.105f, 1e-3f,
+                "色散：R 倍率 = 1−(−0.015)×7 = 1.105");
+            failures += Near(GlassRefraction.DispersionScale(GlassRefraction.DispersionG, 7.0f), 1.0f, 1e-3f,
+                "色散：G 倍率 = 1.0");
+            failures += Near(GlassRefraction.DispersionScale(GlassRefraction.DispersionB, 7.0f), 0.895f, 1e-3f,
+                "色散：B 倍率 = 1−0.015×7 = 0.895");
+
+            // —— R6) 菲涅尔/眩光在边缘 = 解析值（方向无关，只依赖离边缘深度）——
+            float fresEdge = GlassRefraction.FresnelAlpha(0f, sh, GlassRefraction.DefaultFresnelRange,
+                GlassRefraction.DefaultFresnelHardness, GlassRefraction.DefaultFresnelFactor, 1f);
+            failures += Near(fresEdge, 0.2f * 0.7f, 0.01f, "菲涅尔：边缘权重 = refFresFac×0.7×nlen = 0.14");
+            float glareEdge = GlassRefraction.GlareAlpha(0f, sh, GlassRefraction.DefaultGlareRange,
+                GlassRefraction.DefaultGlareHardness, 1f);
+            failures += Near(glareEdge, 0.25f, 0.01f, "眩光：边缘权重 = 0.25×nlen = 0.25");
+
+            // —— R7) 外阴影：轮廓上最强 = 0.6×factor，向外指数衰减 ——
+            float shadowEdge = GlassRefraction.ShadowAlpha(0f, sh, GlassRefraction.DefaultShadowExpand,
+                GlassRefraction.DefaultShadowFactor);
+            failures += Near(shadowEdge, 0.6f * GlassRefraction.DefaultShadowFactor, 0.01f,
+                "阴影：轮廓上 alpha = 0.6×factor");
+            float shadowDeep = GlassRefraction.ShadowAlpha(100f / sh, sh, GlassRefraction.DefaultShadowExpand,
+                GlassRefraction.DefaultShadowFactor);
+            failures += Check(shadowDeep < shadowEdge * 0.01f, "阴影：100px 外几乎消失（指数衰减）");
+
             Console.WriteLine(failures == 0 ? "  ALL REFRACTION CHECKS PASSED" : $"  {failures} REFRACTION CHECK(S) FAILED");
             return failures;
         }

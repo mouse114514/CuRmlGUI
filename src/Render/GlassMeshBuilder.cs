@@ -4,21 +4,40 @@ using System.Collections.Generic;
 namespace CuRmlGUI.Render
 {
     /// <summary>
-    /// 一块玻璃网格的顶点数据（位置 / UV / alpha / 三角形索引）。
+    /// 一块玻璃网格的顶点数据（位置 / 三通道 UV / 顶点色 / alpha / 三角形索引）。
     ///
     /// <para>刻意<b>不引用 Unity</b>：这样同一份几何既能在游戏里被拷进 <c>UnityEngine.Mesh</c>
     /// 由 GPU 插值，也能在离线测试里被软件光栅化逐像素检查。
     /// 换句话说：测试画出来的就是游戏里画的那张网格。</para>
+    ///
+    /// <para><b>为什么有三组 UV。</b>ReGlass 对 R/G/B <b>各采一次样</b>（色散，
+    /// <c>NR=0.985 / NG=1.000 / NB=1.015</c>），边缘那圈彩边就是这么来的。
+    /// 零自定义 shader 的约束下只能用内置 <c>UI/Default</c> 分<b>三趟</b>画：
+    /// 三趟共用同一份几何与索引，只有 UV 列表与材质色不同。</para>
     /// </summary>
     public sealed class GlassMesh
     {
         /// <summary>顶点位置，<c>x, y</c> 交错（屏幕像素，y 向下）。</summary>
         public readonly List<float> Positions = new List<float>();
 
-        /// <summary>顶点 UV，<c>u, v</c> 交错（0~1，屏幕采样坐标）。</summary>
+        /// <summary>顶点 UV，<c>u, v</c> 交错 —— <b>绿/中性通道</b>（NG=1.000，位移倍率 1）。</summary>
         public readonly List<float> Uvs = new List<float>();
 
-        /// <summary>顶点 alpha（0~255）。折射层全 255；高光边用它做衰减。</summary>
+        /// <summary>红通道 UV（NR=0.985 → 位移 ×1.105）。</summary>
+        public readonly List<float> RedUvs = new List<float>();
+
+        /// <summary>蓝通道 UV（NB=1.015 → 位移 ×0.895）。</summary>
+        public readonly List<float> BlueUvs = new List<float>();
+
+        /// <summary>
+        /// 顶点 RGB（0~255）。折射/高光/阴影网格按全白处理（通道选择交给材质色），
+        /// 这里保留是为了将来按顶点调色。
+        /// </summary>
+        public readonly List<byte> VertexColors = new List<byte>();
+
+        /// <summary>
+        /// 顶点 alpha（0~255）。折射层全 255（强度交给材质色）；高光边与阴影用它做衰减。
+        /// </summary>
         public readonly List<byte> Alphas = new List<byte>();
 
         /// <summary>三角形索引（每 3 个一个三角形）。</summary>
@@ -26,26 +45,43 @@ namespace CuRmlGUI.Render
 
         public int VertexCount => Positions.Count / 2;
 
+        /// <summary>本网格是否带色散三通道 UV。</summary>
+        public bool HasDispersion;
+
         public void Clear()
         {
             Positions.Clear();
             Uvs.Clear();
+            RedUvs.Clear();
+            BlueUvs.Clear();
+            VertexColors.Clear();
             Alphas.Clear();
             Indices.Clear();
+            HasDispersion = false;
         }
 
-        public void AddVertex(float x, float y, float u, float v, byte alpha)
+        /// <param name="alpha">顶点 alpha（0~255）。</param>
+        public void AddVertex(float x, float y, float u, float v,
+                              float redU, float redV, float blueU, float blueV, byte alpha)
         {
             Positions.Add(x);
             Positions.Add(y);
             Uvs.Add(u);
             Uvs.Add(v);
+            RedUvs.Add(redU);
+            RedUvs.Add(redV);
+            BlueUvs.Add(blueU);
+            BlueUvs.Add(blueV);
+            VertexColors.Add(255);
+            VertexColors.Add(255);
+            VertexColors.Add(255);
             Alphas.Add(alpha);
         }
     }
 
     /// <summary>
-    /// 液态玻璃的<b>网格几何</b>：把 <see cref="GlassRefraction"/> 的折射位移场烘进顶点 UV。
+    /// 液态玻璃的<b>网格几何</b>：把 <see cref="GlassRefraction"/> 的折射位移场烘进顶点 UV，
+    /// 并把菲涅尔 / 眩光 / 外阴影算进顶点 alpha。
     ///
     /// <para><b>为什么必须是环形带而不是均匀网格。</b>折射位移只存在于离边缘
     /// <c>thickness</c> 以内的区域，中心位移恒为 0（平玻璃）。均匀网格要在边缘做到
@@ -65,41 +101,50 @@ namespace CuRmlGUI.Render
         public const int CornerSegments = 12;
 
         /// <summary>高光边沿法线分几段（= 环数 − 1）。</summary>
-        public const int RimSteps = 2;
+        public const int RimSteps = 12;
 
         /// <summary>每环点数（4 段弧 + 4 条边）。</summary>
         public const int PointsPerRing = 4 * (EdgeSegments + CornerSegments);
 
+        /// <summary>外阴影的环数（含轮廓那一圈）。</summary>
+        public const int ShadowRings = 9;
+
         /// <summary>
-        /// 解析实际使用的玻璃厚度。<paramref name="requested"/> ≤ 0 表示自动：
-        /// 面板短边的 35%（夹在 8~160px），并保证不超过短边的一半。
+        /// 解析实际使用的玻璃厚度（像素）。<paramref name="requested"/> ≤ 0 表示用
+        /// <b>ReGlass 的默认值</b> <see cref="GlassRefraction.DefaultThickness"/>（13.15px）。
+        /// 上限仍夹在短边的一半以内，免得薄的按钮被整块透镜化。
         /// </summary>
         public static float ResolveThickness(float width, float height, float requested)
         {
-            float auto = Clamp(Min(width, height) * 0.35f, 8f, 160f);
             float max = Max(1f, Min(width, height) * 0.5f - 1f);
-            return Clamp(requested > 0f ? requested : auto, 1f, max);
+            return Clamp(requested > 0f ? requested : GlassRefraction.DefaultThickness, 1f, max);
         }
 
         /// <summary>
-        /// 构建折射网格。
-        /// </summary>
+        /// 构建<b>折射</b>网格（整块面板都要画，中心是恒等映射）。
+        ///
         /// <param name="mesh">输出（会被清空）。</param>
-        /// <param name="left">面板左边界（屏幕像素）。</param>
-        /// <param name="top">面板上边界。</param>
-        /// <param name="width">面板宽。</param>
-        /// <param name="height">面板高。</param>
-        /// <param name="radius">圆角半径。</param>
-        /// <param name="thickness">折射带宽度（已 <see cref="ResolveThickness"/>）。</param>
-        /// <param name="refractionIndex">折射率。</param>
-        /// <param name="strengthPx">位移强度（像素）。</param>
-        /// <param name="screenWidth">屏幕宽（UV 归一化用）。</param>
-        /// <param name="screenHeight">屏幕高。</param>
+        /// <param name="dispersion">色散强度（ReGlass 默认 7.0；0 = 关，此时三通道同坐标）。</param>
+        /// <param name="fresnelRange">菲涅尔范围（像素）。</param>
+        /// <param name="fresnelHardness">菲涅尔硬度。</param>
+        /// <param name="fresnelFactor">菲涅尔强度（ReGlass 默认 0.20）—— 边缘那圈白线的亮度。</param>
+        /// <param name="glareRange">眩光范围（像素）。</param>
+        /// <param name="glareHardness">眩光硬度。</param>
+        /// <param name="strength">ReGlass 的 0.08 常数（位移 ≈ 0.08 × 屏幕高）。</param>
+        /// </summary>
         public static void BuildLiquid(GlassMesh mesh, float left, float top, float width, float height,
-                                       float radius, float thickness, float refractionIndex, float strengthPx,
-                                       float screenWidth, float screenHeight)
+                                       float radius, float thickness, float refFactor,
+                                       float screenWidth, float screenHeight,
+                                       float dispersion = GlassRefraction.DefaultDispersion,
+                                       float fresnelRange = GlassRefraction.DefaultFresnelRange,
+                                       float fresnelHardness = GlassRefraction.DefaultFresnelHardness,
+                                       float fresnelFactor = GlassRefraction.DefaultFresnelFactor,
+                                       float glareRange = GlassRefraction.DefaultGlareRange,
+                                       float glareHardness = GlassRefraction.DefaultGlareHardness,
+                                       float strength = GlassRefraction.DefaultStrength)
         {
             mesh.Clear();
+            mesh.HasDispersion = true;
             if (width <= 0f || height <= 0f || screenWidth <= 0f || screenHeight <= 0f) return;
 
             float r = Min(radius, Min(width, height) * 0.5f);
@@ -118,11 +163,13 @@ namespace CuRmlGUI.Render
                         rad, k, out float px, out float py);
 
                     // 用**外轮廓**求 SDF：inset 轮廓上的点到外轮廓的距离恰好等于 d。
-                    float dist = GlassRefraction.RoundedRectSdf(
-                        px, py, left, top, width, height, r, out float nx, out float ny);
+                    // 全程在玻璃单位里算（ReGlass 的 SDF 空间）。
+                    float glass = GlassRefraction.GlassUnitSdf(
+                        px, py, left, top, width, height, r, screenHeight, out float nx, out float ny);
 
-                    GlassRefraction.EdgeDisplacement(
-                        dist, nx, ny, thickness, refractionIndex, strengthPx, out float ox, out float oy);
+                    GlassRefraction.ReGlassDisplacement(
+                        glass, nx, ny, thickness, refFactor, strength, screenWidth, screenHeight,
+                        out float ox, out float oy);
 
                     // 位移夹到对角线以内：极端参数下采样点不能跑到屏幕外太远
                     // （RT 是 Clamp 采样，跑太远会整片糊成一个颜色）。
@@ -134,14 +181,23 @@ namespace CuRmlGUI.Render
                         oy *= scale;
                     }
 
-                    mesh.AddVertex(px, py, (px + ox) / screenWidth, (py + oy) / screenHeight, 255);
+                    // 三通道各自的 UV：位移 × (1 - (N-1)·disp)。NG=1.000 时倍率为 1（中性通道）。
+                    float sr = GlassRefraction.DispersionScale(GlassRefraction.DispersionR, dispersion);
+                    float sb = GlassRefraction.DispersionScale(GlassRefraction.DispersionB, dispersion);
+                    float u = (px + ox) / screenWidth, v = (py + oy) / screenHeight;
+                    float ru = (px + ox * sr) / screenWidth, rv = (py + oy * sr) / screenHeight;
+                    float bu = (px + ox * sb) / screenWidth, bv = (py + oy * sb) / screenHeight;
+
+                    // 折射层本身是全不透明的：强度交给材质色（每趟 1/3 + 通道选择）。
+                    mesh.AddVertex(px, py, u, v, ru, rv, bu, bv, 255);
                 }
             }
 
             // 中心：位移恒为 0 → 恒等映射（这就是「平玻璃」）。
             int center = mesh.VertexCount;
             float cx = left + width * 0.5f, cy = top + height * 0.5f;
-            mesh.AddVertex(cx, cy, cx / screenWidth, cy / screenHeight, 255);
+            float cu = cx / screenWidth, cv = cy / screenHeight;
+            mesh.AddVertex(cx, cy, cu, cv, cu, cv, cu, cv, 255);
 
             for (int i = 0; i < RingSteps - 1; i++)
             {
@@ -164,23 +220,44 @@ namespace CuRmlGUI.Render
         }
 
         /// <summary>
-        /// 菲涅尔高光边：贴着外轮廓的一圈 1~3px 亮带，越靠外越亮、越朝光越亮。
-        /// 光从<b>上方偏左</b>来（y 向下，所以光向量的 y 是负的）。
+        /// <b>菲涅尔高光边</b>：ReGlass 的 <c>fresnelFactor * refFresFac * 0.7 * nlen</c>，
+        /// 画成一层<b>纯白叠光</b>（白纹理 + 顶点 alpha）。
+        ///
+        /// <para>方向<b>无关</b>（只依赖离边缘深度，不依赖法线方向）—— ReGlass 的「光从上方来」
+        /// 的定向高光来自 <c>RIM_LIGHT_VEC</c> specular，那只在 <b>hover/focus</b> 时启用
+        /// （<c>hoverK / focusK</c>），静态面板没有。所以这里只做均匀的边缘发光。</para>
+        ///
+        /// <para><b>不含眩光。</b>ReGlass 的眩光是 <c>mix(outColor, blurred, 0.25*glareGeo*nlen)</c>
+        /// —— 它是把输出<b>拉回</b>未折射采样（减小白色与色散），不是加白。把它当白色叠光会
+        /// 亮过头，所以这里只画菲涅尔那层加法白（0.14 @ 边缘），眩光作为减法由折射层的
+        /// 中性通道近似。</para>
+        ///
+        /// <para>环带按 <c>t²</c> 往边缘加密 —— 菲涅尔在 ~4px 内从 0.14 衰减到 0，
+        /// 必须给足采样才不会糊成一条 20px 的软边。</para>
         /// </summary>
+        /// <param name="mesh">输出（会被清空）。</param>
+        /// <param name="rim">菲涅尔强度（ReGlass 的 refFresnelFactor，默认 0.20）。</param>
         public static void BuildRim(GlassMesh mesh, float left, float top, float width, float height,
-                                    float radius, float rim, float screenWidth, float screenHeight)
+                                    float radius, float rim, float screenWidth, float screenHeight,
+                                    float fresnelRange = GlassRefraction.DefaultFresnelRange,
+                                    float fresnelHardness = GlassRefraction.DefaultFresnelHardness)
         {
             mesh.Clear();
-            if (rim <= 0.001f || width <= 0f || height <= 0f || screenWidth <= 0f || screenHeight <= 0f) return;
+            if (rim <= 0.0001f || width <= 0f || height <= 0f || screenWidth <= 0f || screenHeight <= 0f) return;
 
             float r = Min(radius, Min(width, height) * 0.5f);
-            float band = Clamp(Min(width, height) * 0.02f, 1f, 3f);
+
+            // 菲涅尔因子衰减到 0 的深度（base=0 的解析解）：
+            //   base = 1 + hardness − d/1500·(500/range)²  = 0  →  d = (1+hardness)·1500·(range/500)²
+            float band = (1f + fresnelHardness) * 1500f * (fresnelRange / 500f) * (fresnelRange / 500f);
+            if (band < 1f) band = 1f;
+            band = Min(band, Min(width, height) * 0.5f);
             int rings = RimSteps + 1;
 
             for (int i = 0; i < rings; i++)
             {
                 float t = (float)i / (rings - 1);
-                float d = band * t;
+                float d = band * (t * t);
                 float rad = Max(0f, r - d);
 
                 for (int k = 0; k < PointsPerRing; k++)
@@ -188,17 +265,76 @@ namespace CuRmlGUI.Render
                     OutlinePoint(left + d, top + d, Max(0f, width - 2f * d), Max(0f, height - 2f * d),
                         rad, k, out float px, out float py);
 
-                    GlassRefraction.RoundedRectSdf(
-                        px, py, left, top, width, height, r, out float nx, out float ny);
+                    float glass = GlassRefraction.GlassUnitSdf(
+                        px, py, left, top, width, height, r, screenHeight, out float nx, out float ny);
+                    float nlen = (float)Math.Sqrt(nx * nx + ny * ny);
 
-                    float fresnel = GlassRefraction.RimFresnel(nx, ny, 0.25f, -1f, 2.5f);
-                    float a = rim * (0.30f + 0.70f * fresnel) * (1f - t);   // 越靠外越亮
-                    mesh.AddVertex(px, py, px / screenWidth, py / screenHeight,
-                        (byte)Math.Round(Clamp01(a) * 255f));
+                    // 只有菲涅尔（白色加法）。ReGlass 的 glare 是减法，这里不加。
+                    float a = GlassRefraction.FresnelAlpha(
+                        glass, screenHeight, fresnelRange, fresnelHardness, rim, nlen);
+
+                    float u = px / screenWidth, v = py / screenHeight;
+                    mesh.AddVertex(px, py, u, v, u, v, u, v, (byte)Math.Round(Clamp01(a) * 255f));
                 }
             }
 
             for (int i = 0; i < rings - 1; i++)
+            {
+                int a0 = i * PointsPerRing;
+                int b0 = (i + 1) * PointsPerRing;
+                for (int k = 0; k < PointsPerRing; k++)
+                {
+                    int k2 = (k + 1) % PointsPerRing;
+                    mesh.Indices.Add(a0 + k); mesh.Indices.Add(b0 + k); mesh.Indices.Add(b0 + k2);
+                    mesh.Indices.Add(a0 + k); mesh.Indices.Add(b0 + k2); mesh.Indices.Add(a0 + k2);
+                }
+            }
+        }
+
+        /// <summary>
+        /// <b>外阴影</b>：ReGlass 的 <c>exp(-|d|*inSize.y/expand) * 0.6 * factor</c>，
+        /// 画成一层<b>黑色叠暗</b>（黑纹理 + 顶点 alpha）。轮廓外 ~6 倍 expand 衰减到看不见。
+        /// </summary>
+        /// <param name="mesh">输出（会被清空）。</param>
+        /// <param name="expand">扩散（像素，ReGlass 默认 18.2）。</param>
+        /// <param name="factor">强度（ReGlass 默认 0.208）。</param>
+        /// <param name="offsetY">阴影 Y 偏移（像素，向下为正；ReGlass 默认 2.0）。</param>
+        public static void BuildShadow(GlassMesh mesh, float left, float top, float width, float height,
+                                       float radius, float expand, float factor, float offsetY,
+                                       float screenWidth, float screenHeight)
+        {
+            mesh.Clear();
+            if (factor <= 0.0001f || width <= 0f || height <= 0f || screenWidth <= 0f || screenHeight <= 0f) return;
+
+            float r = Min(radius, Min(width, height) * 0.5f);
+            float span = expand * 6f;
+            if (span <= 0f) span = 1f;
+
+            // 环形带**向外**扩展：最内环在轮廓上（d=0，阴影最强），往外每一环越远越淡。
+            // 用平方曲线把环往轮廓集中 —— exp() 衰减在近边缘处变化最快。
+            // 注意折射层是**不透明**的（覆盖面板），所以阴影必须画在轮廓**外**才不会被盖掉。
+            for (int i = 0; i < ShadowRings; i++)
+            {
+                float t = (float)i / (ShadowRings - 1);
+                float d = span * (t * t);
+
+                for (int k = 0; k < PointsPerRing; k++)
+                {
+                    OutlinePoint(left - d, top - d, width + 2f * d, height + 2f * d,
+                        r + d, k, out float px, out float py);
+
+                    // 阴影按 ReGlass 的做法整体下移 offsetY（阴影偏移）。
+                    float glass = GlassRefraction.GlassUnitSdf(
+                        px, py - offsetY, left, top, width, height, r, screenHeight,
+                        out _, out _);
+
+                    float a = GlassRefraction.ShadowAlpha(glass, screenHeight, expand, factor);
+                    float u = px / screenWidth, v = py / screenHeight;
+                    mesh.AddVertex(px, py, u, v, u, v, u, v, (byte)Math.Round(Clamp01(a) * 255f));
+                }
+            }
+
+            for (int i = 0; i < ShadowRings - 1; i++)
             {
                 int a0 = i * PointsPerRing;
                 int b0 = (i + 1) * PointsPerRing;

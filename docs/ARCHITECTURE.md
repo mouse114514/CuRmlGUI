@@ -227,24 +227,41 @@ tiers.
 The liquid tier does **no blur at all**: the capture is used as-is (`_ready` is set
 immediately, so there is no frame of latency) and `Blur` returns early. Instead it
 renders a **refraction offset field** — for every point on the panel, where in the
-backdrop does that point of thick glass look?
+backdrop does that point of thick glass look? The math is ReGlass's
+`liquid_glass_gui.fsh`, item by item:
 
 ```
-x    = 1 − d / thickness        // d = depth from the edge (rounded-rect SDF), positive inside
-θi   = asin(x²)                 // grazing at the rim (≈90°), flat glass in the middle (→0)
-θt   = asin(sin θi / ior)       // Snell's law
-off  = −n · (−tan(θt − θi)) · (0.08 × screen height)   // n = outward normal, so off points inward
+nmerged  = −d · screenHeight           // d = depth from the rim (glass-unit SDF), positive inside
+x        = 1 − nmerged / thickness     // grazing at the rim, flat glass in the middle
+θi       = asin(x²)
+θt       = asin(sin θi / ior)
+edge     = −tan(θt − θi)               // 0 once nmerged ≥ thickness
+off      = −n · edge · 0.08 · (screenH/screenW, 1) · screenHeight   // n = outward normal, inward
 ```
+
+Note the offset is **anisotropic** (`screenH/screenW` on X) and measured in **glass
+units** (normalised by screen height), then multiplied back to pixels by
+`screenHeight`. R/G/B each sample at a slightly different offset
+(`NR=0.985 / NG=1.000 / NB=1.015`), producing the chromatic fringing at the rim.
 
 The offsets are baked into vertex UVs on the CPU and sampled with the built-in
 `UI/Default` shader — still **no custom shader** (the release ships only a DLL, with
 no AssetBundle to carry one). The mesh is a *ring band*: 9 rings × 88 points plus a
 centre vertex, about 800 vertices and **independent of panel size**, with ring
 spacing `(i/(R−1))²` packing samples towards the rim where `tan(θt−θi)` changes
-fastest. The centre is an identity mapping — that is the flat part of the glass. A
-Fresnel highlight band is drawn on top (light from above-left), which is the bright
-rim of liquid glass. The derivation, the item-by-item comparison with ReGlass and
-what this library leaves out are in [LIQUID-GLASS.md](LIQUID-GLASS.md).
+fastest. The centre is an identity mapping — that is the flat part of the glass.
+
+Because `UI/Default` only reads one UV set, dispersion is drawn as **three passes**
+over the same geometry/indices, each using a different UV list (`Uvs`/`RedUvs`/
+`BlueUvs`) and a `_Color` that selects one RGB channel; all three are opaque, so
+they compose to "each channel samples its own position". A **Fresnel highlight
+band** (direction-independent, so the rim glows all around) is drawn on top, and an
+outer **shadow ring** is drawn first. The panel radius defaults to a **capsule**
+(`min(宽,高)/2`, ReGlass's `cornerRadiusPx`). Defaults are ReGlass's
+(`thickness 13.15px`, `ior 1.4`, `strength 0.08`, `dispersion 7.0`,
+`fresnel 0.20`, `shadow 0.208`). The derivation, the item-by-item comparison with
+ReGlass and what this library leaves out are in
+[LIQUID-GLASS.md](LIQUID-GLASS.md).
 
 A dense sample grid is required because the two obvious alternatives both fail:
 
