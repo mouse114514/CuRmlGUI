@@ -44,9 +44,11 @@
     <Compile Include="TextAlignTest.cs" />
     <Compile Include="GlassRefractionTest.cs" />
     <Compile Include="LiquidGlassRenderTest.cs" />
+    <Compile Include="GlassDemoTest.cs" />
     <Compile Include="SavePanelTest.cs" />
     <Compile Include="BoxShadowShapeTest.cs" />
     <Compile Include="ThemeTest.cs" />
+    <Compile Include="HudMirrorTest.cs" />
     <Compile Include="ReflectDump.cs" />
     <Compile Include="..\..\src\Native\NativeMethods.cs" Link="NativeMethods.cs" />
     <Compile Include="..\..\src\Native\Utf8.cs" Link="Utf8.cs" />
@@ -59,8 +61,10 @@
     <Compile Include="..\..\src\Render\GlassMeshBuilder.cs" Link="GlassMeshBuilder.cs" />
     <Compile Include="..\..\src\LiquidGlassTheme.cs" Link="LiquidGlassTheme.cs" />
     <Compile Include="..\..\src\FrostedGlassTheme.cs" Link="FrostedGlassTheme.cs" />
+    <Compile Include="..\..\src\UiSkin\HudDocument.cs" Link="HudDocument.cs" />
     <Compile Include="..\..\src\UiSkin\PauseMenuDocument.cs" Link="PauseMenuDocument.cs" />
     <Compile Include="..\..\src\UiSkin\SavePanelDocument.cs" Link="SavePanelDocument.cs" />
+    <Compile Include="..\..\samples\CuGlassDemo\GlassDemoDocument.cs" Link="GlassDemoDocument.cs" />
   </ItemGroup>
 
   <ItemGroup>

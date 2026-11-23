@@ -173,6 +173,12 @@ iOS control centre: two columns of frosted-glass cards, gradient highlights, GPU
 glass, rounded clipping and form controls. Settings live in the `[Spike]` section
 of `BepInEx/config/com.cu.curmlgui.cfg`.
 
+For an in-game, side-by-side feel of the two glass materials, build and drop
+`samples/CuGlassDemo/` into the plugins folder: it overlays one panel over the
+world — press **F8** to toggle it and **F9** to flip the same panel between
+frosted (blur) and liquid (refraction). F10/F11/F12/F7 cycle thickness, strength,
+rim and IOR.
+
 | Key | Default | Description |
 | --- | --- | --- |
 | `Enabled` | `false` | Loads the demo page |
