@@ -41,6 +41,7 @@
     <Compile Include="ShadowFlipTest.cs" />
     <Compile Include="PartialUpdateTest.cs" />
     <Compile Include="DynamicDomTest.cs" />
+    <Compile Include="TextAlignTest.cs" />
     <Compile Include="SavePanelTest.cs" />
     <Compile Include="BoxShadowShapeTest.cs" />
     <Compile Include="ThemeTest.cs" />

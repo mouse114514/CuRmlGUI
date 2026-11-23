@@ -10,23 +10,29 @@ using UnityEngine.UI;
 namespace CuRmlGUI.UiSkin
 {
     /// <summary>
-    /// HUD 常驻件（<c>MainView</c> 下、固定位置、非 WoundView）→ RmlUi 液态玻璃。
+    /// HUD 常驻件（<c>MainView</c> 下）→ RmlUi 液态玻璃。
     ///
-    /// <para>每个件严格只做三件事，且**都不越过原版**：</para>
+    /// <para><b>正工程，不是反工程。</b>这个类里**没有一个手写像素**。布局的唯一数据源是
+    /// <see cref="HudDocument.Specs"/>（一条 = 要镜像哪个原版件、按什么角色处理）；
+    /// 每个元素的几何全部在运行时从原版 <see cref="RectTransform"/> 的<b>世界角点</b>读出来
+    /// （<c>GetWorldCorners</c> → <c>WorldToScreenPoint</c> → ÷<c>uiScale</c> 回参考分辨率），
+    /// 所以窗口缩放、分辨率变化、运行时改位置都自动跟随。要加一个 HUD 件 = 往 Specs 加一行。</para>
+    ///
+    /// <para>每个镜像元素严格只做三件事，且<b>都不越过原版</b>：</para>
     /// <list type="number">
-    /// <item><b>cull 原版渲染</b>：把该元素子树里的**每一个** <c>CanvasRenderer.cull</c> 置真，
-    ///   文本 / 底板 / 边框 / 图标一并消掉（上一版只 cull 了文本组件自己的那一个，所以边框和底板漏了出来）。</item>
-    /// <item><b>画玻璃替代</b>：原版**没有**底板的地方（Status/手持/副文本）就**不画底板**，只画字；
-    ///   原版**有**底板的地方（GunMenu）才画玻璃面板。</item>
-    /// <item><b>同步</b>：文本值变化才 <c>SetElementText</c>；<c>activeSelf</c> 变化才改 <c>display</c>
-    ///   （上一版不跟 activeSelf，于是原版隐藏的第二行状态在我们这边凭空冒出来）。</item>
+    /// <item><b>隐藏原版</b>：按角色关掉原版的底板 / 整棵子树。</item>
+    /// <item><b>画玻璃替代</b>：原版没有底板的地方就<b>不画底板</b>，只画字；
+    ///   原版有底板的地方才画玻璃，并且**保留原版内容渲染**。</item>
+    /// <item><b>同步</b>：文本值 / 几何 / <c>activeInHierarchy</c> 变了才写 DOM。</item>
     /// </list>
     ///
-    /// <para>字号与对齐从原版 TMP 组件**实时读**（<c>fontSize</c> / <c>alignment</c>），不写死；
-    /// 字体用原版 UI 字体 <b>UniFont</b>（<c>curmlgui-cjk.otf</c>），不是 Liberation Sans。</para>
+    /// <para>为什么原版要用<b>组件级隐藏</b>而不是 <c>CanvasRenderer.cull</c>：
+    /// 那是 Canvas 在 culling 阶段自己写的内部字段，每帧被重置，单独设它等于没设
+    /// （实测上一版原版 HUD 一个像素都没被遮住）；而且 <c>CanvasRenderer</c> 不是
+    /// <c>Renderer</c> 子类，根本没有 <c>enabled</c>。</para>
     ///
-    /// <para>暂不碰：GunMenu 内容（保留原版图标/文本，只换底板）、Crosshair（跟随鼠标）、
-    /// DepthMeter（垂直拉伸标尺）、HoldingImageContainer（动态物品图标）、PinnedRecipe（动态内容）。</para>
+    /// <para>字号 / 对齐从原版 TMP 组件<b>实时读</b>（<c>fontSize</c> / <c>alignment</c>）；
+    /// 字体用原版 UI 字体 <b>UniFont</b>（<c>curmlgui-cjk.otf</c>）。</para>
     /// </summary>
     public sealed class HudSkin : MonoBehaviour
     {
@@ -38,41 +44,31 @@ namespace CuRmlGUI.UiSkin
         private int _w, _h;
         private Transform _mainView;
 
-        private const int NText = 4;
+        /// <summary>
+        /// 一个镜像元素的运行时状态。
+        /// <see cref="Hide"/> 是要关掉的**原版节点集合**（根，或根 + 整棵子树，由角色的
+        /// <see cref="HudSpec.HideSubtree"/> 决定）；<see cref="Text"/> 是文本数据源。
+        /// </summary>
+        private sealed class Mirror
+        {
+            public string Id;            // 我们镜像元素的 id
+            public string TextId;        // 文本子元素 id（TextOnly 用）
+            public Transform Native;
+            public GameObject[] Hide;
+            public Component Text;
+            public string TextCache;
+            public string Rect;         // 上次写入的几何，避免每帧重写 DOM
+            public bool Shown = true;
+        }
 
-        // 被替换的原版件：名字 / 我们自己的元素 id / 文本 id
-        private static readonly string[] NativeNames =
-            { "Status1", "Status2", "CurrentlyHolding", "CurrentlyHolding (1)" };
-        private static readonly string[] ElemIds =
-            { "status1", "status2", "holding", "holdingSub" };
-        private static readonly string[] TextIds =
-            { "status1t", "status2t", "holdingt", "holdingSubT" };
+        private readonly Dictionary<string, Mirror> _mirrors =
+            new Dictionary<string, Mirror>();
+        private readonly Dictionary<string, Mirror> _moodles =
+            new Dictionary<string, Mirror>();
 
-        private readonly GameObject[] _go = new GameObject[NText];
-
-        // 每帧要隐藏的原版节点（根 + 整棵子树，一次收全，避免每帧再 Find/GetComponent）
-        private readonly GameObject[][] _hideGroups = new GameObject[NText][];
-        private readonly Component[] _textComp = new Component[NText];
-        private readonly string[] _textCache = new string[NText];
-        private readonly bool[] _shown = new bool[NText];
-
-        private GameObject _craftGo;
-        private GameObject[] _craftHide;
         private Button _craftButton;
-        private bool _craftShown = true;
 
-        private GameObject _gunMenuGo;
-        private bool _gunShown = true;
-
-        // 手持物品图标容器：根节点 sprite=uiBlockMini（黑底白框）→ 换成玻璃底
-        private GameObject _holdingPlateGo;
-        private bool _plateShown = true;
-
-        // 状态图标行（moodles）：运行时动态生成，每 ~0.5s 清空重建。
-        // 用结构动态 DOM 为每个原版 moodle 补一块玻璃底；native 底板改透明，内层图标保持原版渲染。
-        private Transform _moodlesRoot;
-        private readonly Dictionary<string, Transform> _moodleTiles = new Dictionary<string, Transform>();
-        private readonly Dictionary<string, string> _moodlePos = new Dictionary<string, string>();
+        private Transform _moodlesRoot;   // 状态图标行的原版容器（运行时动态生成子节点）
 
         private void Update()
         {
@@ -84,8 +80,7 @@ namespace CuRmlGUI.UiSkin
             int w = Mathf.Max(1, Screen.width), h = Mathf.Max(1, Screen.height);
             if (w != _w || h != _h) { _w = w; _h = h; _view.SetSize(w, h, UiScale()); }
 
-            HideNative();
-            SyncTexts();
+            SyncMirror();
             SyncMoodles();
 
             try { _view.Update(); ForwardMouse(); }
@@ -122,58 +117,53 @@ namespace CuRmlGUI.UiSkin
             LoadFonts();
             _view.ElementEvent += OnElement;
 
-            ResolveComponents();
-            if (_moodlesRoot == null)
-            {
-                _moodlesRoot = FindDeep(_mainView, "Moodles");
-                if (_moodlesRoot == null) Log?.LogWarning("[CuRmlGUI] hud: Moodles root not found.");
-            }
+            ResolveSpecs();
             RegisterIcon("itemcraft");
-            BuildDocument();
+
+            string rml, css;
+            HudDocument.Build(_family, out rml, out css);
+            bool ok = _view.LoadDocument(rml, css);
 
             _loaded = true;
-            Log?.LogInfo("[CuRmlGUI] HUD replaced (glass text, no phantom plates). family=" + _family
-                + " fs=" + ReadFontSize(0) + "/" + ReadFontSize(1) + "/" + ReadFontSize(2) + "/" + ReadFontSize(3));
+            Log?.LogInfo("[CuRmlGUI] HUD mirror loaded ok=" + ok + " family=" + _family
+                + " specs=" + HudDocument.Specs.Length);
         }
 
-        private void ResolveComponents()
+        /// <summary>按 Specs 表解析原版节点，建立每件的镜像状态。一次性做完，之后每帧只读缓存。</summary>
+        private void ResolveSpecs()
         {
-            for (int i = 0; i < NText; i++)
+            foreach (var s in HudDocument.Specs)
             {
-                var t = Find(NativeNames[i]);
-                _go[i] = t != null ? t.gameObject : null;
-                _hideGroups[i] = _go[i] != null ? Subtree(_go[i]) : null;
-                _textComp[i] = t != null
-                    ? (Component)(t.GetComponent<TextMeshProUGUI>() ?? (Component)t.GetComponent<UnityEngine.UI.Text>())
-                    : null;
-                _shown[i] = true;
+                Transform t = FindDeep(_mainView, s.NativeName);
+                if (t == null)
+                {
+                    Log?.LogWarning("[CuRmlGUI] hud spec not found: " + s.NativeName);
+                    continue;
+                }
+
+                var m = new Mirror
+                {
+                    Id = s.Id,
+                    Native = t,
+                    Hide = s.HideSubtree ? Subtree(t.gameObject) : new[] { t.gameObject },
+                    Text = TextOf(t.gameObject),
+                    TextId = s.TextId,
+                };
+                _mirrors[s.Id] = m;
             }
 
-            var craft = Find("CraftButton");
-            _craftGo = craft != null ? craft.gameObject : null;
-            _craftHide = _craftGo != null ? Subtree(_craftGo) : null;
-            _craftButton = _craftGo != null ? _craftGo.GetComponent<Button>() : null;
-
-            // GunMenu 底板：只隐藏底板节点自己（gunmenubackground 是 64x20 拉伸图），
-            // 菜单内的图标/文本保持原版渲染。
-            var gun = Find("GunMenu");
-            _gunMenuGo = gun != null ? gun.gameObject : null;
-
-            // 手持物品图标容器：根节点就是那块「黑底白框」（sprite=uiBlockMini，100x100 左上角）
-            var plate = Find("HoldingImageContainer");
-            _holdingPlateGo = plate != null ? plate.gameObject : null;
-
-            Log?.LogInfo("[CuRmlGUI] hud components: " + NameOf(_go[0]) + "/" + NameOf(_go[1]) + "/"
-                + NameOf(_go[2]) + "/" + NameOf(_go[3])
-                + " craft=" + (_craftButton != null) + " gunMenu=" + (_gunMenuGo != null)
-                + " holdPlate=" + (_holdingPlateGo != null)
-                + " hideCounts=" + HideCount(0) + "," + HideCount(1) + "," + HideCount(2) + "," + HideCount(3)
-                + " craftHide=" + (_craftHide != null ? _craftHide.Length : -1));
+            if (_mirrors.TryGetValue("craft", out var c))
+                _craftButton = c.Native != null ? c.Native.GetComponent<Button>() : null;
         }
 
-        private static string NameOf(GameObject go) { return go != null ? go.name : "-"; }
-
-        private int HideCount(int i) { return _hideGroups[i] != null ? _hideGroups[i].Length : -1; }
+        /// <summary>读一个节点上的文本组件（TMP 优先，UGUI Text 兜底）。</summary>
+        private static Component TextOf(GameObject go)
+        {
+            var tmp = go.GetComponent<TextMeshProUGUI>();
+            if (tmp != null) return tmp;
+            var u = go.GetComponent<UnityEngine.UI.Text>();
+            return u != null ? (Component)u : null;
+        }
 
         /// <summary>根 + 全部后代（每帧隐藏用，一次性收好，免得每帧 GetComponentInChildren）。</summary>
         private static GameObject[] Subtree(GameObject root)
@@ -184,104 +174,136 @@ namespace CuRmlGUI.UiSkin
             return list;
         }
 
-        private Transform Find(string name)
+        private static Transform FindDeep(Transform root, string name)
         {
-            try { return _mainView.Find(name); } catch { return null; }
-        }
-
-        // ------------------------------------------------------------------ 布局参数
-
-        /// <summary>从原版 TMP 组件读字号（fallback 20px）。</summary>
-        private float ReadFontSize(int i)
-        {
-            var c = _textComp[i];
-            if (c is TextMeshProUGUI t) return Mathf.Max(6f, t.fontSize);
-            if (c is UnityEngine.UI.Text u) return Mathf.Max(6f, u.fontSize);
-            return 20f;
-        }
-
-        /// <summary>从原版 TMP 读对齐（fallback center）。</summary>
-        private string ReadAlign(int i)
-        {
-            var c = _textComp[i];
-            int a = 1;
-            if (c is TextMeshProUGUI t) a = (int)t.alignment;
-            else if (c is UnityEngine.UI.Text u) a = (int)u.alignment;
-            switch (a)
+            if (root == null) return null;
+            if (root.name == name) return root;
+            for (int i = 0; i < root.childCount; i++)
             {
-                case 0: return "left";
-                case 1: return "center";
-                case 2: return "right";
-                case 3: return "justify";
-                default: return "center";
+                var r = FindDeep(root.GetChild(i), name);
+                if (r != null) return r;
             }
+            return null;
         }
 
-        private void BuildDocument()
+        // ------------------------------------------------------------------ 每帧同步
+
+        /// <summary>
+        /// 遍历 Specs 表，把每条规则同步成：隐藏原版 → 保证元素存在 → 摆几何 → 同步文本/显隐。
+        /// 这是 HUD 镜像的<b>唯一</b>入口；加一件只改 Specs，不改这里。
+        /// </summary>
+        private void SyncMirror()
         {
-            // Prefab 换算（参考分辨率 1920×1080，pivot 全 0.5）：
-            //   Status1/2  anchor(0.5,1) ap(0,-12.94/-38.83) 272.82x25.89 → left 823.59, top 0 / 25.89
-            //   Holding    anchor(0,1)   ap(299.5,-28.24)     376.2x56.48  → left 111.4,  top 0
-            //   Sub        anchor(0,1)   ap(299.5,-66.41)     376.2x19.86  → left 111.4,  top 56.48
-            var specs = new HudDocument.TextSpec[NText];
-            float[][] box =
+            foreach (var s in HudDocument.Specs)
             {
-                new[] { 823.59f, 0f,      272.82f, 25.89f },
-                new[] { 823.59f, 25.89f,  272.82f, 25.89f },
-                new[] { 111.4f,  0f,      376.2f,  56.48f },
-                new[] { 111.4f,  56.48f,  376.2f,  19.86f },
-            };
-            for (int i = 0; i < NText; i++)
-            {
-                specs[i] = new HudDocument.TextSpec
-                {
-                    ElemId = ElemIds[i],
-                    TextId = TextIds[i],
-                    Left = box[i][0], Top = box[i][1], Width = box[i][2], Height = box[i][3],
-                    FontSize = ReadFontSize(i),
-                    Align = ReadAlign(i),
-                };
+                if (!_mirrors.TryGetValue(s.Id, out Mirror m)) continue;
+
+                HideNative(m);
+                EnsureElement(s, m);
+                Place(m);
+                SyncText(s, m);
+                SyncVisible(s.Id, m.Native, ref m.Shown);
             }
-
-            string rml, css;
-            HudDocument.Build(specs, "icon:itemcraft", _family, out rml, out css);
-            bool ok = _view.LoadDocument(rml, css);
-            Log?.LogInfo("[CuRmlGUI] hud doc loaded=" + ok + " family=" + _family
-                + " specs=" + specs[0].FontSize + "/" + specs[2].FontSize + " align=" + specs[0].Align);
-        }
-
-        // ------------------------------------------------------------------ 每帧
-
-        private void HideNative()
-        {
-            for (int i = 0; i < NText; i++) HideGroup(_hideGroups[i]);
-            HideGroup(_craftHide);
-
-            // GunMenu 底板：只关底板节点自己（gunmenubackground 是 64x20 拉伸图），
-            // 菜单内的图标/文本保持原版渲染。
-            HideRoot(_gunMenuGo);
-
-            // 手持物品图标容器：根节点 sprite=uiBlockMini（黑底白框）→ 只关它自己，
-            // 子节点 Holding（动态物品图标）保持原版渲染，由我们补一块玻璃底。
-            HideRoot(_holdingPlateGo);
-        }
-
-        private static void HideGroup(GameObject[] gos)
-        {
-            if (gos == null) return;
-            for (int i = 0; i < gos.Length; i++) HideRoot(gos[i]);
         }
 
         /// <summary>
-        /// 关掉一个节点**自己**的渲染（不含子节点）。
-        ///
-        /// <b>为什么不能只靠 <c>CanvasRenderer.cull</c></b>：那是 Canvas 在 culling 阶段自己写的内部字段，
-        /// 每帧被重置，单独设它等于没设（上一版就是这么失败的 —— 原版 HUD 一点没被隐藏）。
-        /// 所以走<b>组件级隐藏</b>：把 <c>Image</c> / <c>Text</c> / <c>TextMeshPro</c> 的颜色透明掉，
-        /// 再顺手把 cull 置真兜底。<c>GameObject</c> 保持 active，文本数据源照常能读。
+        /// 按角色建出镜像元素（幂等）。
+        /// TextOnly 建 <c>&lt;div class="hud"&gt;</c> + 文本子元素；
+        /// GlassPlate 建 <c>&lt;div class="hud glass"&gt;</c>；
+        /// GlassButton 建 <c>&lt;button class="hud glassBtn"&gt;</c> + 图标子元素。
+        /// </summary>
+        private void EnsureElement(HudSpec s, Mirror m)
+        {
+            if (_view.HasElement(s.Id)) return;
+
+            if (s.Role == HudRole.GlassButton)
+            {
+                if (_view.CreateElement(null, "button", s.Id, "hud " + s.Css))
+                    _view.CreateElement(s.Id, "div", s.Id + "ico", "ico");
+            }
+            else
+            {
+                string cls = s.Role == HudRole.GlassPlate ? "hud " + s.Css : "hud";
+                if (!_view.CreateElement(null, "div", s.Id, cls)) return;
+
+                if (s.Role == HudRole.TextOnly && !string.IsNullOrEmpty(s.TextId))
+                {
+                    // 文本子元素：字号 / 对齐从原版 TMP 实时读，不写死
+                    if (_view.CreateElement(s.Id, "div", s.TextId, "line"))
+                    {
+                        _view.SetElementProperty(s.TextId, "font-size", Fmt(FontSize(m.Text)) + "px");
+                        _view.SetElementProperty(s.TextId, "text-align", AlignOf(m.Text));
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// 从原版 RectTransform 的世界角点算出几何并写进 DOM。
+        /// <para>
+        /// 坐标统一走一条路：<b>世界角点 → 屏幕像素 → ÷uiScale 回参考分辨率</b>。
+        /// 文本元素同时把 <c>line-height</c> 设成盒子高度 —— 原版 TMP 在盒子里垂直居中，
+        /// 不这么做我们的文字会压在盒子顶部（这就是之前 Status 文本「错位」的原因）。
+        /// </para>
+        /// </summary>
+        private void Place(Mirror m)
+        {
+            string id = m.Id;
+            string key = RectKey(m.Native);
+            if (m.Rect == key) return;
+            m.Rect = key;
+
+            var corners = new Vector3[4];
+            (m.Native as RectTransform).GetWorldCorners(corners);
+            Vector2 tl = RectTransformUtility.WorldToScreenPoint(null, corners[1]);
+            Vector2 br = RectTransformUtility.WorldToScreenPoint(null, corners[3]);
+            float scale = Mathf.Max(0.01f, UiScale());
+            float left = tl.x / scale;
+            float top = (Screen.height - tl.y) / scale;
+            float w = (br.x - tl.x) / scale;
+            float h = (br.y - tl.y) / scale;
+
+            _view.SetElementProperty(id, "left", Fmt(left) + "px");
+            _view.SetElementProperty(id, "top", Fmt(top) + "px");
+            _view.SetElementProperty(id, "width", Fmt(w) + "px");
+            _view.SetElementProperty(id, "height", Fmt(h) + "px");
+
+            // 文本垂直居中：line-height = 盒高（引擎把线盒撑到该高度，文字落在中线）
+            string tid = m.TextId;
+            if (!string.IsNullOrEmpty(tid))
+                _view.SetElementProperty(tid, "line-height", Fmt(h) + "px");
+        }
+
+        /// <summary>原版 RectTransform 的世界角点 → 一个可比较的几何键（没变就别重写 DOM）。</summary>
+        private string RectKey(Transform t)
+        {
+            if (t is RectTransform rt)
+            {
+                var c = new Vector3[4];
+                rt.GetWorldCorners(c);
+                Vector2 tl = RectTransformUtility.WorldToScreenPoint(null, c[1]);
+                Vector2 br = RectTransformUtility.WorldToScreenPoint(null, c[3]);
+                return tl.x + "," + tl.y + "," + br.x + "," + br.y + "," + _h;
+            }
+            return "-1";
+        }
+
+        /// <summary>隐藏原版渲染：关掉 <see cref="Mirror.Hide"/> 里每个节点自己的渲染（不含其子节点）。</summary>
+        private static void HideNative(Mirror m)
+        {
+            if (m.Hide == null) return;
+            for (int i = 0; i < m.Hide.Length; i++) HideRoot(m.Hide[i]);
+        }
+
+        /// <summary>
+        /// 关掉一个节点<b>自己</b>的渲染。
+        /// 走组件级隐藏：把 <c>Graphic</c> / <c>Text</c> / <c>TextMeshPro</c> 的颜色透明掉，
+        /// 再顺手置 <c>cull</c> 兜底。<c>GameObject</c> 保持 active，文本数据源照常能读。
         /// </summary>
         private static void HideRoot(GameObject go)
         {
+            if (go == null) return;
+
             var rs = go.GetComponents<CanvasRenderer>();
             if (rs != null)
                 for (int i = 0; i < rs.Length; i++)
@@ -298,41 +320,20 @@ namespace CuRmlGUI.UiSkin
             if (u != null) u.color = Color.clear;
         }
 
-        private void SyncTexts()
+        /// <summary>文本值变了才写 DOM；空文本不显（避免凭空多出一行）。</summary>
+        private void SyncText(HudSpec s, Mirror m)
         {
-            for (int i = 0; i < NText; i++)
-            {
-                string t = ReadText(_textComp[i]);
-                if (_textCache[i] == t)
-                {
-                    SyncVisible(i, _go[i]);
-                    continue;
-                }
-                _textCache[i] = t;
-                _view.SetElementText(TextIds[i], t);
-                SyncVisible(i, _go[i]);
-            }
-
-            // 合成按钮：原版不活动时我们也不画（否则凭空多出可点的玻璃按钮）
-            SyncVisibleCraft();
-            SyncVisible("gunmenu", _gunMenuGo, ref _gunShown);
-            SyncVisible("holdplate", _holdingPlateGo, ref _plateShown);
-        }
-
-        private void SyncVisible(int i, GameObject go)
-        {
-            SyncVisible(ElemIds[i], go, ref _shown[i]);
-        }
-
-        private void SyncVisibleCraft()
-        {
-            SyncVisible("craft", _craftGo, ref _craftShown);
+            if (s.Role != HudRole.TextOnly || string.IsNullOrEmpty(s.TextId)) return;
+            string t = ReadText(m.Text);
+            if (m.TextCache == t) return;
+            m.TextCache = t;
+            _view.SetElementText(s.TextId, t);
         }
 
         /// <summary>把原版 activeInHierarchy 同步成 display:none / 显示。避免凭空多出来的元素。</summary>
-        private void SyncVisible(string id, GameObject go, ref bool shown)
+        private void SyncVisible(string id, Transform t, ref bool shown)
         {
-            bool active = go != null && go.activeInHierarchy;
+            bool active = t != null && t.gameObject.activeInHierarchy;
             if (active == shown) return;
             shown = active;
             _view.SetElementProperty(id, "display", active ? "" : "none");
@@ -352,17 +353,22 @@ namespace CuRmlGUI.UiSkin
         ///
         /// <para>moodles 是运行时动态生成的（<c>MoodleManager.AddMoodle</c>，每 ~0.5s 清空重建），
         /// 所以这里用<b>结构动态 DOM</b>（<see cref="WebGuiView.CreateElement"/>）按 moodle 的
-        /// <c>type</c> 建一一对应的玻璃块，跨重建不闪烁；位置用世界角点换算（÷uiScale 回到参考分辨率），
+        /// <c>type</c> 建一一对应的玻璃块，跨重建不闪烁；位置与 HUD 同一条路（世界角点 ÷uiScale），
         /// 兼容任意运行时布局（横排 / 侧边栏）。</para>
         /// </summary>
         private void SyncMoodles()
         {
-            if (_moodlesRoot == null || _view == null) return;
+            var root = _moodlesRoot;
+            if (root == null)
+            {
+                root = _moodlesRoot = FindDeep(_mainView, "Moodles");
+                if (root == null) return;
+            }
 
             var seen = new HashSet<string>();
-            for (int i = 0; i < _moodlesRoot.childCount; i++)
+            for (int i = 0; i < root.childCount; i++)
             {
-                Transform child = _moodlesRoot.GetChild(i);
+                Transform child = root.GetChild(i);
                 var moodle = child.GetComponent<Moodle>();
                 if (moodle == null) continue;              // 跳过 bonus "+N" 等非 moodle 节点
                 if (string.IsNullOrEmpty(moodle.type)) continue;
@@ -370,80 +376,72 @@ namespace CuRmlGUI.UiSkin
                 var bg = child.GetComponent<Image>();
                 if (bg != null) bg.color = Color.clear;    // 原版「黑底白框」→ 透明，只留内层图标
 
-                var rt = child as RectTransform;
-                if (rt == null) continue;
-
-                // 世界角点 → 屏幕像素 → 参考分辨率（doc 坐标 = screen px ÷ uiScale）
-                var corners = new Vector3[4];
-                rt.GetWorldCorners(corners);
-                Vector2 tl = RectTransformUtility.WorldToScreenPoint(null, corners[1]);
-                Vector2 br = RectTransformUtility.WorldToScreenPoint(null, corners[3]);
-                float scale = Mathf.Max(0.01f, UiScale());
-                float left = tl.x / scale;
-                float top = (Screen.height - tl.y) / scale;
-                float w = (br.x - tl.x) / scale;
-                float h = (br.y - tl.y) / scale;
-
                 string id = "mood_" + moodle.type;
                 seen.Add(id);
-                _moodleTiles[id] = child;
-
-                if (!_view.HasElement(id))
-                    _view.CreateElement(null, "div", id, "moodTile");
-
-                string pos = Fmt(left) + "," + Fmt(top) + "," + Fmt(w) + "," + Fmt(h);
-                if (!_moodlePos.TryGetValue(id, out string old) || old != pos)
+                if (!_moodles.TryGetValue(id, out Mirror m))
                 {
-                    _moodlePos[id] = pos;
-                    _view.SetElementProperty(id, "left", Fmt(left) + "px");
-                    _view.SetElementProperty(id, "top", Fmt(top) + "px");
-                    _view.SetElementProperty(id, "width", Fmt(w) + "px");
-                    _view.SetElementProperty(id, "height", Fmt(h) + "px");
+                    m = new Mirror { Id = id, Native = child };
+                    _moodles[id] = m;
+                }
+                else
+                {
+                    m.Native = child;                    // 重建后是别的 GameObject
                 }
 
-                // 原版在 woundView 打开且 showSideMoodles 为假时会 disable 底板 → 我们同步隐藏
-                bool nativeShown = bg != null && bg.enabled;
-                _view.SetElementProperty(id, "display", nativeShown ? "" : "none");
+                if (!_view.HasElement(id)) _view.CreateElement(null, "div", id, "moodTile");
+
+                m.Rect = null;                            // 强制重算几何（重建后位置可能变）
+                Place(m);
+
+                // 原版在 woundView 打开且 showSideMoodles 为假时会 disable 底板 → 同步隐藏
+                SyncVisible(id, child, ref m.Shown);
+                _view.SetElementProperty(id, "display", bg != null && bg.enabled ? "" : "none");
             }
 
             // 删除已经消失的 moodle 的玻璃块
-            if (_moodleTiles.Count == seen.Count) return;
-            List<string> gone = null;
-            foreach (var kv in _moodleTiles)
+            if (_moodles.Count == seen.Count) return;
+            foreach (var kv in _moodles)
+            {
                 if (!seen.Contains(kv.Key))
-                    (gone ?? (gone = new List<string>())).Add(kv.Key);
-            if (gone == null) return;
-            foreach (string id in gone)
-            {
-                _view.RemoveElement(id);
-                _moodleTiles.Remove(id);
-                _moodlePos.Remove(id);
+                {
+                    _view.RemoveElement(kv.Key);
+                    _moodles.Remove(kv.Key);
+                }
             }
         }
 
-        private static string Fmt(float v)
+        // ------------------------------------------------------------------ 布局参数读取
+
+        /// <summary>从原版 TMP 组件读字号（fallback 20px）。</summary>
+        private static float FontSize(Component c)
         {
-            return ((float)Math.Round(v * 100f) / 100f).ToString("0.##", CultureInfo.InvariantCulture);
+            if (c is TextMeshProUGUI t) return Mathf.Max(6f, t.fontSize);
+            if (c is UnityEngine.UI.Text u) return Mathf.Max(6f, u.fontSize);
+            return 20f;
         }
 
-        private static Transform FindDeep(Transform root, string name)
+        /// <summary>从原版 TMP 读对齐（fallback center）。</summary>
+        private static string AlignOf(Component c)
         {
-            if (root == null) return null;
-            if (root.name == name) return root;
-            for (int i = 0; i < root.childCount; i++)
+            int a = 1;
+            if (c is TextMeshProUGUI t) a = (int)t.alignment;
+            else if (c is UnityEngine.UI.Text u) a = (int)u.alignment;
+            switch (a)
             {
-                var r = FindDeep(root.GetChild(i), name);
-                if (r != null) return r;
+                case 0: return "left";
+                case 1: return "center";
+                case 2: return "right";
+                case 3: return "justify";
+                default: return "center";
             }
-            return null;
         }
 
         // ------------------------------------------------------------------ 输入
 
         private void OnElement(string type, string id)
         {
-            if (type != "click" || id != "craft") return;
-            if (_craftButton == null) return;
+            // 点击代理：玻璃按钮是我们的元素，点它要转发给原版 Button
+            if (type != "click" || id != "craft" || _craftButton == null) return;
             try { _craftButton.onClick.Invoke(); }
             catch (Exception e) { Log?.LogError("[CuRmlGUI] hud craft click: " + e); }
         }
@@ -464,6 +462,11 @@ namespace CuRmlGUI.UiSkin
         {
             try { return global::PlayerCamera.main != null ? global::PlayerCamera.uiScale : 1f; }
             catch { return 1f; }
+        }
+
+        private static string Fmt(float v)
+        {
+            return ((float)Math.Round(v * 100f) / 100f).ToString("0.##", CultureInfo.InvariantCulture);
         }
 
         // ------------------------------------------------------------------ 字体

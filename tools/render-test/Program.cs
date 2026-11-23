@@ -252,6 +252,9 @@ namespace CuRmlGUI.RenderTest
             // 库级回归：结构动态（运行时增删节点、读写元素值）必须真的生效。
             s_failures += DynamicDomTest.Run(flip, font, family);
 
+            // 库级回归：垂直居中（line-height）是真实契约，不是「引擎没实现所以靠猜」。
+            s_failures += TextAlignTest.Run(flip, font, family);
+
             // Liquid Glass 主题预设（Apple 风格）：CSS 完整性 + 示例渲染。
             s_failures += ThemeTest.Run(flip, font, family);
 
