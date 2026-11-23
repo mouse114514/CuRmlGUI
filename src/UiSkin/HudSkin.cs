@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Text;
 using BepInEx.Logging;
 using TMPro;
 using UnityEngine;
@@ -10,7 +11,7 @@ using UnityEngine.UI;
 namespace CuRmlGUI.UiSkin
 {
     /// <summary>
-    /// HUD 常驻件（<c>MainView</c> 下）→ RmlUi 液态玻璃。
+    /// HUD 常驻件（<c>MainView</c> 下）→ RmlUi 玻璃（磨砂）。
     ///
     /// <para><b>正工程，不是反工程。</b>这个类里**没有一个手写像素**。布局的唯一数据源是
     /// <see cref="HudDocument.Specs"/>（一条 = 要镜像哪个原版件、按什么角色处理）；
@@ -59,6 +60,7 @@ namespace CuRmlGUI.UiSkin
             public string TextCache;
             public string Rect;         // 上次写入的几何，避免每帧重写 DOM
             public bool Shown = true;
+            public bool Active;         // 原版节点当前 activeInHierarchy（诊断用）
         }
 
         private readonly Dictionary<string, Mirror> _mirrors =
@@ -70,9 +72,21 @@ namespace CuRmlGUI.UiSkin
 
         private Transform _moodlesRoot;   // 状态图标行的原版容器（运行时动态生成子节点）
 
+        /// <summary>诊断日志开关：定位镜像几何画到哪去了。定位完改回 false。</summary>
+        private static readonly bool Diagnose = false;
+
+        /// <summary>诊断开关：镜像整体开/关。用来判断「画面上剩下的东西是不是我画的」。验证完改回 true。</summary>
+        private static readonly bool MirrorEnabled = true;
+
+        private float _diag = 1f;
+
         private void Update()
         {
             if (!EnsureCanvas()) return;
+
+            // 诊断开关：关掉镜像整体跑一次，用来判断画面上剩下的东西「是不是我画的」。
+            // 用 static readonly（非 const）避免关掉时产生 CS0162「不可达代码」警告。
+            if (!MirrorEnabled) return;
 
             if (!_loaded) Init();
             if (_view == null) return;
@@ -180,6 +194,18 @@ namespace CuRmlGUI.UiSkin
             return list;
         }
 
+        /// <summary>全部后代（诊断用，带节点预算，避免大 Canvas 上无谓遍历）。</summary>
+        private static IEnumerable<Transform> AllDescendants(Transform root)
+        {
+            if (root == null) yield break;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                Transform c = root.GetChild(i);
+                yield return c;
+                foreach (Transform d in AllDescendants(c)) yield return d;
+            }
+        }
+
         /// <summary>在 <paramref name="root"/> 及其后代里按名字深度优先查找（作用域限在该子树内）。</summary>
         private static Transform FindDeep(Transform root, string name)
         {
@@ -225,7 +251,12 @@ namespace CuRmlGUI.UiSkin
                 Place(m);
                 SyncText(s, m);
                 SyncVisible(s.Id, m.Native, ref m.Shown);
+                m.Active = m.Native != null && m.Native.gameObject.activeInHierarchy;
             }
+
+            // 诊断开关：定位「镜像元素画到哪去了」。定位完把 Diagnose 改回 false 即可。
+            _diag -= Time.unscaledDeltaTime;
+            if (Diagnose && _diag <= 0f) { _diag = 1f; LogDiagnostics(); }
         }
 
         /// <summary>
@@ -260,6 +291,92 @@ namespace CuRmlGUI.UiSkin
             }
         }
 
+        // ------------------------------------------------------------------ 诊断
+
+        /// <summary>
+        /// 每秒一行，把「引擎实际算出的几何」打出来：原版是否 active、我们算出的 rect、
+        /// 我们是否真的拥有该 DOM 元素。这是定位「镜像画到哪去了」的唯一可靠依据 ——
+        /// 不看日志猜坐标没有意义。诊断完把 <see cref="Diagnose"/> 改回 false。
+        /// </summary>
+        private void LogDiagnostics()
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.Append("[CuRmlGUI] diag uiScale=").Append(Fmt(UiScale()))
+              .Append(" screen=").Append(_w).Append("x").Append(_h);
+
+            foreach (var s in HudDocument.Specs)
+            {
+                if (!_mirrors.TryGetValue(s.Id, out Mirror m))
+                {
+                    sb.Append(" | ").Append(s.Id).Append("=未解析");
+                    continue;
+                }
+                if (!DocRect(m.Native, out float l, out float t, out float w, out float h, out _))
+                {
+                    sb.Append(" | ").Append(s.Id).Append("=非RT");
+                    continue;
+                }
+                sb.Append(" | ").Append(s.Id)
+                  .Append("(").Append(s.NativeName).Append(")")
+                  .Append(m.Active ? " act" : " off")
+                  .Append(_view.HasElement(s.Id) ? "" : " !!noelem")
+                  .Append(" [").Append(Fmt(l)).Append(",").Append(Fmt(t))
+                  .Append(",").Append(Fmt(w)).Append(",").Append(Fmt(h)).Append("]");
+
+                // 回读引擎实际排版出的盒子：「我想画在哪」vs「引擎真的画在哪」
+                if (_view.GetElementRect(s.Id, out Rect dr))
+                    sb.Append(" →(").Append(Fmt(dr.x)).Append(",").Append(Fmt(dr.y))
+                      .Append(",").Append(Fmt(dr.width)).Append(",").Append(Fmt(dr.height)).Append(")");
+                else
+                    sb.Append(" →无盒子");
+            }
+
+            sb.Append(" | moodles=").Append(_moodlesRoot != null ? _moodlesRoot.childCount : -1);
+            if (_moodlesRoot != null)
+            {
+                int n = 0;
+                for (int i = 0; i < _moodlesRoot.childCount && n < 4; i++)
+                {
+                    Transform c = _moodlesRoot.GetChild(i);
+                    var md = c.GetComponent<Moodle>();
+                    if (md == null) continue;
+                    if (DocRect(c, out float l, out float t, out float w, out float h, out _))
+                        sb.Append(" [").Append(md.type).Append(":")
+                          .Append(Fmt(l)).Append(",").Append(Fmt(t))
+                          .Append(",").Append(Fmt(w)).Append(",").Append(Fmt(h)).Append("]");
+                    n++;
+                }
+            }
+            Log?.LogInfo(sb.ToString());
+
+            // 左侧列（x<240）上比它大的原生节点：用来给「不是我镜像出来的东西」定名
+            int printed = 0, budget = 4000;
+            foreach (Transform d in AllDescendants(_canvas))
+            {
+                if (printed >= 12 || --budget <= 0) break;
+                if (d == null || d is not RectTransform rt) continue;
+                if (!rt.gameObject.activeInHierarchy) continue;
+                var c = new Vector3[4];
+                rt.GetWorldCorners(c);
+                float x0 = c[0].x, x1 = c[0].x, y0 = c[0].y, y1 = c[0].y;
+                for (int i = 1; i < 4; i++)
+                {
+                    if (c[i].x < x0) x0 = c[i].x;
+                    if (c[i].x > x1) x1 = c[i].x;
+                    if (c[i].y < y0) y0 = c[i].y;
+                    if (c[i].y > y1) y1 = c[i].y;
+                }
+                float px0 = RectTransformUtility.WorldToScreenPoint(null, new Vector3(x0, y1, 0f)).x;
+                float pw = (x1 - x0);
+                float ph = (y1 - y0);
+                if (px0 > 240f || pw < 40f || ph < 40f) continue;
+                Log?.LogInfo("[CuRmlGUI] diag leftcol: " + d.name + " screen=("
+                    + Fmt(px0) + "," + Fmt(Screen.height - RectTransformUtility.WorldToScreenPoint(null, new Vector3(x0, y1, 0f)).y)
+                    + ") size=" + Fmt(pw) + "x" + Fmt(ph));
+                printed++;
+            }
+        }
+
         /// <summary>
         /// 从原版 RectTransform 的世界角点算出几何并写进 DOM。
         /// <para>
@@ -270,44 +387,62 @@ namespace CuRmlGUI.UiSkin
         /// </summary>
         private void Place(Mirror m)
         {
-            string id = m.Id;
-            string key = RectKey(m.Native);
+            if (!DocRect(m.Native, out float l, out float tp, out float w, out float h, out string key)) return;
             if (m.Rect == key) return;
             m.Rect = key;
-
-            var corners = new Vector3[4];
-            (m.Native as RectTransform).GetWorldCorners(corners);
-            Vector2 tl = RectTransformUtility.WorldToScreenPoint(null, corners[1]);
-            Vector2 br = RectTransformUtility.WorldToScreenPoint(null, corners[3]);
-            float scale = Mathf.Max(0.01f, UiScale());
-            float left = tl.x / scale;
-            float top = (Screen.height - tl.y) / scale;
-            float w = (br.x - tl.x) / scale;
-            float h = (br.y - tl.y) / scale;
-
-            _view.SetElementProperty(id, "left", Fmt(left) + "px");
-            _view.SetElementProperty(id, "top", Fmt(top) + "px");
-            _view.SetElementProperty(id, "width", Fmt(w) + "px");
-            _view.SetElementProperty(id, "height", Fmt(h) + "px");
-
-            // 文本垂直居中：line-height = 盒高（引擎把线盒撑到该高度，文字落在中线）
-            string tid = m.TextId;
-            if (!string.IsNullOrEmpty(tid))
-                _view.SetElementProperty(tid, "line-height", Fmt(h) + "px");
+            WriteRect(m, l, tp, w, h);
         }
 
-        /// <summary>原版 RectTransform 的世界角点 → 一个可比较的几何键（没变就别重写 DOM）。</summary>
-        private string RectKey(Transform t)
+        /// <summary>把算好的参考分辨率几何写进 DOM（含文本的 line-height 垂直居中）。</summary>
+        private void WriteRect(Mirror m, float l, float tp, float w, float h)
         {
-            if (t is RectTransform rt)
+            _view.SetElementProperty(m.Id, "left", Fmt(l) + "px");
+            _view.SetElementProperty(m.Id, "top", Fmt(tp) + "px");
+            _view.SetElementProperty(m.Id, "width", Fmt(w) + "px");
+            _view.SetElementProperty(m.Id, "height", Fmt(h) + "px");
+
+            // 文本垂直居中：line-height = 盒高（引擎把线盒撑到该高度，文字落在中线）
+            if (!string.IsNullOrEmpty(m.TextId))
+                _view.SetElementProperty(m.TextId, "line-height", Fmt(h) + "px");
+        }
+
+        /// <summary>
+        /// 世界角点 → 参考分辨率（屏幕 px ÷ uiScale）的 left/top/width/height，附带一个可比较的几何键。
+        /// 不是 RectTransform 时返回 false。
+        /// <para>
+        /// <b>对四个角点取 min/max，不依赖角点顺序。</b>Unity 的 <c>GetWorldCorners</c> 返回顺序
+        /// 是 <c>[1]</c>=左上、<c>[3]</c>=<b>右下</b>（不是右上），按「[1] 是左上、[3] 是右上」算高度
+        /// 会得到<b>恒负</b>的高度 —— 实测所有镜像元素都写成 <c>height: -25.89px</c>，
+        /// 合成按钮因此被严重变形。取 min/max 后与顺序无关，也天然兼容负缩放。
+        /// </para>
+        /// </summary>
+        private bool DocRect(Transform t, out float l, out float tp, out float w, out float h, out string key)
+        {
+            l = tp = w = h = 0f;
+            key = null;
+            if (t is not RectTransform rt) return false;
+
+            var c = new Vector3[4];
+            rt.GetWorldCorners(c);
+
+            float minX = c[0].x, maxX = c[0].x, minY = c[0].y, maxY = c[0].y;
+            for (int i = 1; i < 4; i++)
             {
-                var c = new Vector3[4];
-                rt.GetWorldCorners(c);
-                Vector2 tl = RectTransformUtility.WorldToScreenPoint(null, c[1]);
-                Vector2 br = RectTransformUtility.WorldToScreenPoint(null, c[3]);
-                return tl.x + "," + tl.y + "," + br.x + "," + br.y + "," + _h;
+                if (c[i].x < minX) minX = c[i].x;
+                if (c[i].x > maxX) maxX = c[i].x;
+                if (c[i].y < minY) minY = c[i].y;
+                if (c[i].y > maxY) maxY = c[i].y;
             }
-            return "-1";
+
+            // 屏幕 y 向下增长：世界 maxY 对应屏幕最上沿
+            Vector2 tl = RectTransformUtility.WorldToScreenPoint(null, new Vector3(minX, maxY, 0f));
+            float s = Mathf.Max(0.01f, UiScale());
+            l = tl.x / s;
+            tp = (Screen.height - tl.y) / s;
+            w = (maxX - minX) / s;
+            h = (maxY - minY) / s;
+            key = minX + "," + minY + "," + maxX + "," + maxY + "," + _h + "," + s;
+            return true;
         }
 
         /// <summary>隐藏原版渲染：关掉 <see cref="Mirror.Hide"/> 里每个节点自己的渲染（不含其子节点）。</summary>

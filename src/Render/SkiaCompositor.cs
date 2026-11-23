@@ -294,8 +294,24 @@ namespace CuRmlGUI.Render
         /// <param name="height">高。</param>
         public void CopyPixelsStraight(byte[] destination, int x, int y, int width, int height)
         {
+            CopyPixelsStraight(destination, x, y, width, height, width * 4);
+        }
+
+        /// <summary>
+        /// 只把一块矩形（**逻辑坐标**，左上原点、top-down）拷成直通 alpha 的 RGBA 字节。
+        /// <paramref name="rowStride"/> 指定目标缓冲的<b>行距</b>（字节）。默认行距为 <c>width*4</c>；
+        /// 传更大的行距（如 256*4）时，块会被铺进一个更大的缓冲的左上角，供「按大纹理行距读回」的场景用。
+        /// </summary>
+        /// <param name="destination">目标缓冲，长度须 ≥ rowStride*height。</param>
+        /// <param name="x">左边界（逻辑像素）。</param>
+        /// <param name="y">上边界（逻辑像素）。</param>
+        /// <param name="width">宽。</param>
+        /// <param name="height">高。</param>
+        /// <param name="rowStride">目标缓冲行距（字节）。</param>
+        public void CopyPixelsStraight(byte[] destination, int x, int y, int width, int height, int rowStride)
+        {
             if (destination == null || width <= 0 || height <= 0) return;
-            if (destination.Length < width * height * 4) return;
+            if (destination.Length < rowStride * height) return;
 
             x = Math.Max(0, Math.Min(x, Width));
             y = Math.Max(0, Math.Min(y, Height));
@@ -315,7 +331,7 @@ namespace CuRmlGUI.Render
             try
             {
                 using (var pixmap = _bitmap.PeekPixels())
-                    pixmap.ReadPixels(info, handle.AddrOfPinnedObject(), width * 4, srcX, srcY);
+                    pixmap.ReadPixels(info, handle.AddrOfPinnedObject(), rowStride, srcX, srcY);
             }
             finally
             {

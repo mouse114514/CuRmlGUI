@@ -801,7 +801,7 @@ select selectbox option:hover {
                     {
                         int tw = Math.Min(StagingSize, x1 - tx);
 
-                        _compositor.CopyPixelsStraight(_stagingBuffer, tx, ty, tw, th);
+                        _compositor.CopyPixelsStraight(_stagingBuffer, tx, ty, tw, th, StagingSize * 4);
                         _staging.LoadRawTextureData(_stagingBuffer);
                         _staging.Apply(false, false);
 
