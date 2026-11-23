@@ -15,14 +15,8 @@
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
 
-  <ItemGroup>
-    <!-- 暂停菜单图标：开发期离线生成的 120×120 直通 RGBA（3× 临近放大、已去掉外圈描边）。
-         以二进制资源嵌入，运行时不读文件、不解码 PNG（游戏内 PNG 解码曾失败）。
-         注意不要改成源码里的 base64 常量：大段编码串会被安全软件误判为混淆特征。 -->
-    <EmbeddedResource Include="assets\icons\*.rgba">
-      <LogicalName>icons.%(Filename)%(Extension)</LogicalName>
-    </EmbeddedResource>
-  </ItemGroup>
+  <!-- 游戏专属皮肤（暂停菜单 / 存档 / HUD）已迁到消费端模组 samples/CuUiSkin，
+       其图标资源嵌进 CuUiSkin.dll；库 DLL 不再携带游戏图标。 -->
 
   <ItemGroup>
     <!-- Only compile sources under src/. Exclude tool folders so that the generated

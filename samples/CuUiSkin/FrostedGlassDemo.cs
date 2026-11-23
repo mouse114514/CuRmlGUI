@@ -5,7 +5,10 @@ using BepInEx.Logging;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace CuRmlGUI.Presentation
+using CuRmlGUI;
+using CuRmlGUI.Render;
+
+namespace CuUiSkin
 {
     /// <summary>
     /// iOS 风格「磨砂玻璃」演示页（默认关闭）。

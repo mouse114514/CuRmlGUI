@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace CuRmlGUI.UiSkin
+namespace CuUiSkin
 {
     /// <summary>
     /// 一个 HUD 元素的镜像角色。

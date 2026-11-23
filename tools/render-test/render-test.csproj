@@ -61,9 +61,9 @@
     <Compile Include="..\..\src\Render\GlassMeshBuilder.cs" Link="GlassMeshBuilder.cs" />
     <Compile Include="..\..\src\LiquidGlassTheme.cs" Link="LiquidGlassTheme.cs" />
     <Compile Include="..\..\src\FrostedGlassTheme.cs" Link="FrostedGlassTheme.cs" />
-    <Compile Include="..\..\src\UiSkin\HudDocument.cs" Link="HudDocument.cs" />
-    <Compile Include="..\..\src\UiSkin\PauseMenuDocument.cs" Link="PauseMenuDocument.cs" />
-    <Compile Include="..\..\src\UiSkin\SavePanelDocument.cs" Link="SavePanelDocument.cs" />
+    <Compile Include="..\..\samples\CuUiSkin\HudDocument.cs" Link="HudDocument.cs" />
+    <Compile Include="..\..\samples\CuUiSkin\PauseMenuDocument.cs" Link="PauseMenuDocument.cs" />
+    <Compile Include="..\..\samples\CuUiSkin\SavePanelDocument.cs" Link="SavePanelDocument.cs" />
     <Compile Include="..\..\samples\CuGlassDemo\GlassDemoDocument.cs" Link="GlassDemoDocument.cs" />
   </ItemGroup>
 

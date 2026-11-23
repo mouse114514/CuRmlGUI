@@ -4,7 +4,9 @@ using BepInEx.Logging;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace CuRmlGUI.UiSkin
+using CuRmlGUI;
+
+namespace CuUiSkin
 {
     /// <summary>
     /// 暂停菜单替代（基线版）：只做「布局/图标/点击代理/tooltip/自爆着色」，

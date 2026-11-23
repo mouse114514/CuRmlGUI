@@ -6,7 +6,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace CuRmlGUI.UiSkin
+namespace CuUiSkin
 {
     /// <summary>
     /// 开发期诊断：按 <c>F9</c> 把当前所有 Canvas 的 UI 层级写进 BepInEx 日志。

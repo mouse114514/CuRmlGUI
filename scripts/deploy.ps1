@@ -73,8 +73,28 @@ if (Test-Path $fontsSrc) {
 }
 
 # 玻璃图标（从游戏 sprite 抠出的透明图标）
-# 图标已作为 EmbeddedResource 嵌进 CuRmlGUI.dll（运行时不读文件、不解码 PNG），
+# 图标已作为 EmbeddedResource 嵌进**消费端** CuUiSkin.dll（运行时不读文件、不解码 PNG），
 # 这里不再复制 assets\icons。
+
+# ============================================================================
+# 消费端模组（samples/CuUiSkin → plugins\CuUiSkin）
+# 游戏专属皮肤（暂停 / 存档 / HUD 镜像 / 玻璃演示页）已迁到消费端，库 DLL 不再携带它们。
+# ============================================================================
+$consumerProj = Join-Path $root "samples\CuUiSkin\CuUiSkin.csproj"
+$consumerOut   = Join-Path $root "samples\CuUiSkin\bin\$Config\CuUiSkin.dll"
+if (Test-Path $consumerProj) {
+    if (-not (Test-Path $consumerOut)) {
+        & dotnet build $consumerProj -c $Config --nologo -v q
+        if ($LASTEXITCODE -ne 0) { throw "CuUiSkin build failed." }
+    }
+    $consumerDir = Join-Path $GameDir "BepInEx\plugins\CuUiSkin"
+    New-Item -ItemType Directory -Force -Path $consumerDir | Out-Null
+    Copy-Item $consumerOut (Join-Path $consumerDir "CuUiSkin.dll") -Force
+    $cpdb = Join-Path $root "samples\CuUiSkin\bin\$Config\CuUiSkin.pdb"
+    if (Test-Path $cpdb) { Copy-Item $cpdb (Join-Path $consumerDir "CuUiSkin.pdb") -Force }
+    Write-Host "== Deployed CuUiSkin -> $consumerDir =="
+    Get-ChildItem $consumerDir | Select-Object Name, Length | Format-Table -AutoSize
+}
 
 Write-Host "== Deployed files =="
 Get-ChildItem $pluginDir | Select-Object Name, Length | Format-Table -AutoSize

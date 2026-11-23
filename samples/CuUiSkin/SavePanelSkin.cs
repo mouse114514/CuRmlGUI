@@ -4,7 +4,9 @@ using BepInEx.Logging;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace CuRmlGUI.UiSkin
+using CuRmlGUI;
+
+namespace CuUiSkin
 {
     /// <summary>
     /// <c>SaveMenu</c>（下到本层底部弹出的「保存并离开 / 继续」）→ RmlUi 玻璃（磨砂）。

@@ -1,6 +1,6 @@
 using System;
 using System.IO;
-using CuRmlGUI.UiSkin;
+using CuUiSkin;
 using SkiaSharp;
 
 namespace CuRmlGUI.RenderTest

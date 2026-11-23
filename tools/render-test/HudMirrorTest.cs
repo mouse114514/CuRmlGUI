@@ -2,7 +2,7 @@ using System;
 using System.Text;
 using CuRmlGUI.Native;
 using CuRmlGUI.Render;
-using CuRmlGUI.UiSkin;
+using CuUiSkin;
 using SkiaSharp;
 
 namespace CuRmlGUI.RenderTest

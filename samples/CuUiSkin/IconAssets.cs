@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 
-namespace CuRmlGUI.UiSkin
+namespace CuUiSkin
 {
     /// <summary>
     /// 暂停菜单图标（开发期离线生成，作为**二进制资源**嵌入 DLL）。

@@ -8,7 +8,9 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace CuRmlGUI.UiSkin
+using CuRmlGUI;
+
+namespace CuUiSkin
 {
     /// <summary>
     /// HUD 常驻件（<c>MainView</c> 下）→ RmlUi 玻璃（磨砂）。

@@ -1,4 +1,6 @@
-namespace CuRmlGUI.UiSkin
+using CuRmlGUI;
+
+namespace CuUiSkin
 {
     /// <summary>
     /// 暂停菜单的纯文档（RML + CSS），与 Unity 无关。

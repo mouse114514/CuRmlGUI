@@ -2,7 +2,7 @@ using System;
 using BepInEx.Logging;
 using UnityEngine;
 
-namespace CuRmlGUI.UiSkin
+namespace CuUiSkin
 {
     /// <summary>
     /// 开发期快捷键（和 F9 的 UI 诊断放一起）：

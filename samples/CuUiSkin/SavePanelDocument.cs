@@ -1,4 +1,6 @@
-namespace CuRmlGUI.UiSkin
+using CuRmlGUI;
+
+namespace CuUiSkin
 {
     /// <summary>
     /// SaveMenu（下到本层底部弹出的「保存并离开 / 继续」）的纯文档。
