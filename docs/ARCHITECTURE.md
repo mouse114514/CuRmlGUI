@@ -255,12 +255,18 @@ centre vertex, about 800 vertices and **independent of panel size**, with ring
 spacing `(i/(R−1))²` packing samples towards the rim where `tan(θt−θi)` changes
 fastest. The centre is an identity mapping — that is the flat part of the glass.
 
-Because `UI/Default` only reads one UV set, dispersion is drawn as **three passes**
-over the same geometry/indices, each using a different UV list (`Uvs`/`RedUvs`/
-`BlueUvs`) and a `_Color` that selects one RGB channel; all three are opaque, so
-they compose to "each channel samples its own position". A **Fresnel highlight
-band** (direction-independent, so the rim glows all around) is drawn on top, and an
-outer **shadow ring** is drawn first. The panel radius defaults to a **capsule**
+Because `UI/Default` only reads one UV set, chromatic dispersion would need **three
+passes** over the same geometry/indices, each using a different UV list (`Uvs`/
+`RedUvs`/`BlueUvs`) and a `_Color` that selects one RGB channel. But `UI/Default`
+blends with `SrcAlpha/OneMinusSrcAlpha`, which weights the **whole** RGB rather than
+masking per channel: at `alpha=1` each pass replaces the pixel entirely, so the
+later pass overwrites the earlier one (the blue pass wins → solid blue). So the
+current liquid mode renders only the **neutral (G) `Uvs`** pass — the refraction
+lens is correct, but there is no chromatic fringe. All three UV sets are still
+computed (`GlassMeshBuilder.BuildLiquid`) and validated offline; true dispersion
+needs a 3-sample custom shader. A **Fresnel highlight band** (direction-independent,
+so the rim glows all around) is drawn on top, and an outer **shadow ring** is drawn
+first. The panel radius defaults to a **capsule**
 (`min(宽,高)/2`, ReGlass's `cornerRadiusPx`). Defaults are ReGlass's
 (`thickness 13.15px`, `ior 1.4`, `strength 0.08`, `dispersion 7.0`,
 `fresnel 0.20`, `shadow 0.208`). The derivation, the item-by-item comparison with

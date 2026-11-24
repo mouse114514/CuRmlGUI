@@ -70,6 +70,7 @@ outColor = mix(outColor, vec4(fresTint,1.0), fresnelFactor * refFresFac * 0.7 * 
    「瓶底那圈把远处景物压扁的环」。
 3. **强度按屏幕高度缩放**（`0.08 * inSize.y`，@1080p ≈ 86px），所以不同分辨率观感一致。
 4. **色散**用三通道微小位移差（0.985 / 1.000 / 1.015）实现，是「真实玻璃」最便宜的破绽补丁。
+   （本库当前**只算不画**这组 UV，见 §3.2 —— 零自定义 shader 下做不了通道掩码。）
 5. **菲涅尔**：`pow(1 + merged*..., 5)`，边缘亮度随掠射角 5 次幂上升 —— 这就是玻璃边缘那圈白线。
 6. 它用 `smoothing` 做 SDF **平滑并集**（两块玻璃靠近时会「融」在一起），
    以及 `opHardSubtract` 做镂空 —— 这是 Apple 那种「玻璃会融合」的观感来源。
@@ -93,7 +94,7 @@ outColor = mix(outColor, vec4(fresTint,1.0), fresnelFactor * refFresFac * 0.7 * 
 | 数学 | `src/Render/GlassRefraction.cs` | 纯 float 计算：玻璃单位 SDF（`GlassUnitSdf`）、斯涅尔位移（`ReGlassDisplacement`）、色散倍率（`DispersionScale`）、菲涅尔/眩光/阴影 alpha。**不依赖 Unity**，可离线回归测试。 |
 | 档位 | `src/Render/GlassMode.cs` | `Frosted` / `Liquid` 两个材质档位。 |
 | 几何 | `src/Render/GlassMeshBuilder.cs` | 把折射场烘进顶点 UV（环形细网格）：`BuildLiquid`（折射 + 色散三通道）、`BuildRim`（菲涅尔亮边）、`BuildShadow`（外阴影）。 |
-| 渲染 | `src/Render/GpuGlassLayer.cs` | 三趟色散合成、胶囊圆角、阴影层、菲涅尔亮边。 |
+| 渲染 | `src/Render/GpuGlassLayer.cs` | 单趟中性折射（全彩采样画透镜）、胶囊圆角、阴影层、菲涅尔亮边。色散因 SrcAlpha 混合做不了通道掩码，暂不画（见 §3.2）。 |
 | 样式 | `src/LiquidGlassTheme.cs` | 极淡 tint、1px 硬亮边、胶囊面板/按钮、文字投影。 |
 
 ### 3.2 为什么折射是「烘进网格顶点」而不是写在 shader 里
