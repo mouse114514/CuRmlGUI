@@ -44,6 +44,7 @@
     <Compile Include="TextAlignTest.cs" />
     <Compile Include="GlassRefractionTest.cs" />
     <Compile Include="LiquidGlassRenderTest.cs" />
+    <Compile Include="LiquidGlassPreview.cs" />
     <Compile Include="GlassDemoTest.cs" />
     <Compile Include="SavePanelTest.cs" />
     <Compile Include="BoxShadowShapeTest.cs" />

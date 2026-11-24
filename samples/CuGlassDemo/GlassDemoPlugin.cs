@@ -11,8 +11,9 @@ namespace CuGlassDemo
     /// <b>玻璃材质演示模组</b>：在游戏画面上盖一块玻璃面板，用<b>同一块面板、同一片背景</b>
     /// 交替展示两种材质，用来肉眼判断「磨砂」和「液态」到底差在哪。
     ///
-    /// <para>它只调用 CuRmlGUI 的公开 API（<see cref="WebGuiView.EnableGpuGlass"/> +
-    /// <see cref="FrostedGlassTheme"/> / <see cref="LiquidGlassTheme"/>），不依赖 CCL。</para>
+    /// <para>它只调用 CuRmlGUI 的公开 API（<see cref="LiquidGlassTheme.Apply"/> /
+    /// <see cref="FrostedGlassTheme.Apply"/> 一步接入，以及
+    /// <see cref="FrostedGlassTheme"/> / <see cref="LiquidGlassTheme"/> 主题 CSS），不依赖 CCL。</para>
     ///
     /// <para>按键（默认避让 F1/F2，免得和别的调试模组冲突）：</para>
     /// <list type="bullet">
@@ -169,10 +170,11 @@ namespace CuGlassDemo
             // 复用 CuRmlGUI 发行包里的字体，本模组不带任何资源。
             WebGuiFonts.LoadDefault(_view);
 
-            if (!ReloadTheme()) return;
-
-            var glass = _view.EnableGpuGlass(new[] { PanelId });
-            glass.CornerRadius = FrostedRadius;   // ApplyParams 会按材质改成 30 / 28
+            // 一步接入（主题 Apply）：载入「主题 CSS + 演示页 CSS」并启用 GPU 玻璃层，
+            // 初始材质 = _liquid。后续 F9 只切 Mode + 重载 CSS（见 ReloadTheme）。
+            var glass = _liquid
+                ? LiquidGlassTheme.Apply(_view, GlassDemoDocument.Rml, GlassDemoDocument.Css, PanelId)
+                : FrostedGlassTheme.Apply(_view, GlassDemoDocument.Rml, GlassDemoDocument.Css, PanelId);
             glass.Visible = true;
             ApplyParams();
 

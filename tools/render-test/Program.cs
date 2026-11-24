@@ -264,6 +264,9 @@ namespace CuRmlGUI.RenderTest
             // 液态玻璃：把游戏里用的**同一份网格**软件光栅化，逐像素验证折射真的画出了背景位移。
             s_failures += LiquidGlassRenderTest.Run(flip, font, family);
 
+            // 液态玻璃样式预览：内容丰富的背景 + 同一份网格合成，输出 PNG 供目检（非断言）。
+            LiquidGlassPreview.Run(flip, font, family);
+
             // 演示插件（samples/CuGlassDemo）的文档：离线真渲染，两套材质都必须成立。
             s_failures += GlassDemoTest.Run(flip, font, family);
 

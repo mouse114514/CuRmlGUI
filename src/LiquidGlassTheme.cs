@@ -34,7 +34,7 @@ namespace CuRmlGUI
     /// <item><b>外阴影很淡</b>：只负责把板子从背景里「抬」起来，不能糊成黑边。</item>
     /// </list>
     /// </summary>
-    public static class LiquidGlassTheme
+    public static partial class LiquidGlassTheme
     {
         /// <summary>主题 CSS。与磨砂主题同样是 <c>.card</c> / <c>.lg-button</c> 契约，二选一使用。</summary>
         public const string Css = @"

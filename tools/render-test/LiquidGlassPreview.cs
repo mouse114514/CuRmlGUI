@@ -1,0 +1,342 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+using CuRmlGUI.Render;
+using SkiaSharp;
+
+namespace CuRmlGUI.RenderTest
+{
+    /// <summary>
+    /// <b>液态玻璃样式预览</b>：不是断言，是一张「背景有内容」的图，让人一眼看懂折射。
+    ///
+    /// <para>背景不是纯色/渐变 —— 有<b>透视道路线、网格、棋盘格、彩色球体</b>这些高频、
+    /// 带直线的内容；液态玻璃把背景<b>弯折</b>时这些内容立刻看得出位移。
+    /// 网格/道路线穿过面板边缘会被「kink」一下（折射带内最大 ~56px 位移），
+    /// 棋盘格在边缘被挤压拉伸 —— 这就是 ReGlass 式厚玻璃透镜。</para>
+    ///
+    /// <para>合成顺序与 <c>GpuGlassLayer.Draw</c> 完全一致：外阴影 → R/G/B 三趟色散
+    /// （<c>UI/Default</c> 直通混合，每趟挑一个通道）→ 菲涅尔亮边。用的是
+    /// <see cref="GlassMeshBuilder"/> 生成的<b>同一份网格</b>（游戏里也是它），
+    /// 所以这张预览就是游戏里画出来的东西。</para>
+    ///
+    /// <para>输出：<c>liquid-glass-preview-scene.png</c>（纯背景参考）与
+    /// <c>liquid-glass-preview.png</c>（背景 + 液态玻璃）。</para>
+    /// </summary>
+    internal static class LiquidGlassPreview
+    {
+        private const int W = 1280;
+        private const int H = 720;
+
+        // 面板：居中胶囊（radius = min(w,h)/2，ReGlass 的 cornerRadiusPx）。
+        private const float PLeft = 360f, PTop = 200f, PWidth = 560f, PHeight = 320f;
+        private const float PRadius = PHeight * 0.5f;   // min = 高 → 胶囊
+
+        public static int Run(bool flip, string fontPath, string family)
+        {
+            Console.WriteLine("\n=== LiquidGlassPreview / 液态玻璃样式预览（折射背景） ===");
+
+            byte[] scene = MakeScene(W, H);
+            SavePng(scene, "liquid-glass-preview-scene.png");
+
+            byte[] composite = (byte[])scene.Clone();
+
+            // ReGlass 默认参数（与游戏里 GpuGlassLayer 的默认值一致）。
+            // 唯一例外：厚度从 13.15 提到 40px —— 默认 13.15 的折射带太窄，预览里看着像
+            // 一条细缝；40px 才能清楚看出「厚玻璃透镜」的弯折。公式/色散/菲涅尔/阴影不变。
+            float thickness = 40f;
+            float index = GlassRefraction.DefaultIndex;
+            float strength = GlassRefraction.DefaultStrength;
+            float disp = GlassRefraction.DefaultDispersion;
+            float rim = GlassRefraction.DefaultFresnelFactor;
+            float shadow = GlassRefraction.DefaultShadowFactor;
+
+            // 1) 外阴影（黑纹理叠暗，向外环形带）。
+            var shadowMesh = new GlassMesh();
+            GlassMeshBuilder.BuildShadow(shadowMesh, PLeft, PTop, PWidth, PHeight, PRadius,
+                GlassRefraction.DefaultShadowExpand, shadow, GlassRefraction.DefaultShadowOffsetY, W, H);
+            Rasterize(shadowMesh, shadowMesh.Uvs, scene, Pass.Darken, composite);
+
+            // 2) 色散三趟：R（RedUvs）/ G（Uvs）/ B（BlueUvs），每趟把本通道采成 scene 的采样值。
+            var mesh = new GlassMesh();
+            GlassMeshBuilder.BuildLiquid(mesh, PLeft, PTop, PWidth, PHeight, PRadius,
+                thickness, index, W, H, dispersion: disp, fresnelFactor: rim, strength: strength);
+            Rasterize(mesh, mesh.RedUvs, scene, Pass.R, composite);
+            Rasterize(mesh, mesh.Uvs, scene, Pass.G, composite);
+            Rasterize(mesh, mesh.BlueUvs, scene, Pass.B, composite);
+
+            // 3) 菲涅尔亮边（白色叠光，方向无关）。
+            var rimMesh = new GlassMesh();
+            GlassMeshBuilder.BuildRim(rimMesh, PLeft, PTop, PWidth, PHeight, PRadius, rim, W, H);
+            Rasterize(rimMesh, rimMesh.Uvs, scene, Pass.Brighten, composite);
+
+            SavePng(composite, "liquid-glass-preview.png");
+
+            Console.WriteLine("  liquid glass preview written (scene + composite)");
+            return 0;
+        }
+
+        // ---------------------------------------------------------------- 背景场景
+
+        /// <summary>
+        /// 内容丰富的背景：天→地渐变 + 透视道路线 + 全屏网格 + 棋盘格带 + 彩色球体。
+        /// 直线与高频细节是「折射一眼可见」的关键 —— 它们穿过面板边缘会被弯折。
+        /// </summary>
+        private static byte[] MakeScene(int w, int h)
+        {
+            var px = new byte[w * h * 4];
+
+            const int horizon = 420;
+
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    int i = (y * w + x) * 4;
+                    float r, g, b;
+
+                    if (y < horizon)
+                    {
+                        // 天：上深蓝 → 地平线浅青
+                        float t = y / (float)horizon;
+                        r = Lerp(0x3a, 0x9f, t); g = Lerp(0x6e, 0xc7, t); b = Lerp(0xa5, 0xe8, t);
+                    }
+                    else
+                    {
+                        // 地：地平线绿 → 底部深绿
+                        float t = (y - horizon) / (float)(h - horizon);
+                        r = Lerp(0x5a, 0x2f, t); g = Lerp(0x8a, 0x54, t); b = Lerp(0x46, 0x26, t);
+                    }
+
+                    // 棋盘格带（y 300~340，12px 格）：高频细节，边缘折射时被挤压/拉伸。
+                    if (y >= 300 && y < 340 && ((x / 12 + y / 12) % 2 == 0))
+                    { r = 0xd8; g = 0xd8; b = 0xd8; }
+                    else if (y >= 300 && y < 340)
+                    { r = 0x28; g = 0x28; b = 0x28; }
+
+                    px[i] = (byte)r; px[i + 1] = (byte)g; px[i + 2] = (byte)b; px[i + 3] = 255;
+                }
+            }
+
+            // 全屏网格（80px，直线，折射时被 kink）。
+            DrawGrid(px, w, h, 80, 255, 255, 255, 0.16f);
+
+            // 地平线：一条深色横线。
+            FillRect(px, w, 0, horizon - 2, w, 4, 0x1a, 0x2a, 0x14);
+
+            // 透视道路线：从消失点 (w/2, horizon) 向下呈扇形 + 几条横向距离线。
+            DrawPerspective(px, w, h, horizon);
+
+            // 彩色球体（含面板下方的，会被折射弯掉）。
+            FillCircle(px, w, h, 210, 250, 46, 0xe0, 0x55, 0x55);
+            FillCircle(px, w, h, 980, 300, 56, 0x55, 0xc0, 0xe0);
+            FillCircle(px, w, h, 640, 560, 52, 0xc0, 0x60, 0xe0);
+            FillCircle(px, w, h, 1090, 600, 40, 0xe0, 0xc0, 0x50);
+            FillCircle(px, w, h, 420, 180, 30, 0x70, 0xe0, 0x90);
+
+            return px;
+        }
+
+        private static void DrawGrid(byte[] px, int w, int h, int step,
+                                     int r, int g, int b, float alpha)
+        {
+            for (int x = 0; x < w; x += step) FillRect(px, w, x, 0, 1, h, r, g, b, alpha);
+            for (int y = 0; y < h; y += step) FillRect(px, w, 0, y, w, 1, r, g, b, alpha);
+        }
+
+        private static void DrawPerspective(byte[] px, int w, int h, int horizon)
+        {
+            // 从消失点 (w/2, horizon) 出发向下的 6 条斜线（道路边缘）。
+            float vx = w * 0.5f, vy = horizon;
+            for (int k = -3; k <= 3; k++)
+            {
+                if (k == 0) continue;
+                float ex = vx + k * 200f;
+                DrawLine(px, w, h, vx, vy, ex, h, 0x2a, 0x44, 0x1e, 0.7f);
+            }
+            // 横向距离线：越靠下越密（透视）。
+            float[] ys = { 452f, 500f, 560f, 632f, 706f };
+            foreach (float y in ys) FillRect(px, w, 0, (int)y, w, 2, 0x2a, 0x44, 0x1e, 0.6f);
+        }
+
+        private static void DrawLine(byte[] px, int w, int h,
+                                     float x0, float y0, float x1, float y1,
+                                     int r, int g, int b, float alpha)
+        {
+            int steps = (int)Math.Max(Math.Abs(x1 - x0), Math.Abs(y1 - y0));
+            if (steps <= 0) return;
+            for (int s = 0; s <= steps; s++)
+            {
+                float t = s / (float)steps;
+                float x = x0 + (x1 - x0) * t;
+                float y = y0 + (y1 - y0) * t;
+                BlendPx(px, w, h, (int)x, (int)y, r, g, b, alpha);
+            }
+        }
+
+        private static void FillCircle(byte[] px, int w, int h,
+                                       int cx, int cy, int rad, int r, int g, int b)
+        {
+            for (int y = Math.Max(0, cy - rad); y <= Math.Min(h - 1, cy + rad); y++)
+                for (int x = Math.Max(0, cx - rad); x <= Math.Min(w - 1, cx + rad); x++)
+                {
+                    int dx = x - cx, dy = y - cy;
+                    if (dx * dx + dy * dy <= rad * rad)
+                    {
+                        int i = (y * w + x) * 4;
+                        px[i] = (byte)r; px[i + 1] = (byte)g; px[i + 2] = (byte)b; px[i + 3] = 255;
+                    }
+                }
+        }
+
+        private static void FillRect(byte[] px, int w, int x, int y, int rw, int rh,
+                                     int r, int g, int b, float alpha = 1f)
+        {
+            for (int yy = Math.Max(0, y); yy < Math.Min(px.Length / 4 / w, y + rh); yy++)
+                for (int xx = Math.Max(0, x); xx < Math.Min(w, x + rw); xx++)
+                    BlendPx(px, w, px.Length / 4 / w, xx, yy, r, g, b, alpha);
+        }
+
+        private static void BlendPx(byte[] px, int w, int h, int x, int y, int r, int g, int b, float alpha)
+        {
+            if (x < 0 || y < 0 || x >= w || y >= h) return;
+            int i = (y * w + x) * 4;
+            px[i] = (byte)Math.Round(px[i] * (1 - alpha) + r * alpha);
+            px[i + 1] = (byte)Math.Round(px[i + 1] * (1 - alpha) + g * alpha);
+            px[i + 2] = (byte)Math.Round(px[i + 2] * (1 - alpha) + b * alpha);
+        }
+
+        private static float Lerp(float a, float b, float t) => a + (b - a) * t;
+
+        // ---------------------------------------------------------------- 软件光栅化
+
+        private enum Pass { R, G, B, Darken, Brighten }
+
+        /// <summary>
+        /// 逐三角形重心插值 UV（与 GPU 线性插值一致）→ 采样 <paramref name="src"/> 并写入 dst。
+        /// <paramref name="pass"/> 决定合成：R/G/B 为色散三趟（每趟挑一个通道），
+        /// Darken 为外阴影（叠暗），Brighten 为菲涅尔亮边（叠光）。
+        /// </summary>
+        private static void Rasterize(GlassMesh mesh, List<float> uvs, byte[] src, Pass pass, byte[] dst)
+        {
+            int w = W, h = H;
+            for (int t = 0; t < mesh.Indices.Count; t += 3)
+            {
+                int i0 = mesh.Indices[t], i1 = mesh.Indices[t + 1], i2 = mesh.Indices[t + 2];
+
+                double x0 = mesh.Positions[2 * i0], y0 = mesh.Positions[2 * i0 + 1];
+                double x1 = mesh.Positions[2 * i1], y1 = mesh.Positions[2 * i1 + 1];
+                double x2 = mesh.Positions[2 * i2], y2 = mesh.Positions[2 * i2 + 1];
+
+                double area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+                if (Math.Abs(area) < 1e-9) continue;
+
+                int minX = (int)Math.Floor(Math.Min(x0, Math.Min(x1, x2)));
+                int maxX = (int)Math.Ceiling(Math.Max(x0, Math.Max(x1, x2)));
+                int minY = (int)Math.Floor(Math.Min(y0, Math.Min(y1, y2)));
+                int maxY = (int)Math.Ceiling(Math.Max(y0, Math.Max(y1, y2)));
+                if (minX < 0) minX = 0; if (minY < 0) minY = 0;
+                if (maxX > w - 1) maxX = w - 1; if (maxY > h - 1) maxY = h - 1;
+
+                double u0 = uvs[2 * i0], v0 = uvs[2 * i0 + 1];
+                double u1 = uvs[2 * i1], v1 = uvs[2 * i1 + 1];
+                double u2 = uvs[2 * i2], v2 = uvs[2 * i2 + 1];
+                double a0 = mesh.Alphas[i0] / 255.0, a1 = mesh.Alphas[i1] / 255.0, a2 = mesh.Alphas[i2] / 255.0;
+
+                for (int y = minY; y <= maxY; y++)
+                {
+                    for (int x = minX; x <= maxX; x++)
+                    {
+                        double px = x + 0.5, py = y + 0.5;
+                        double w1 = ((px - x0) * (y2 - y0) - (py - y0) * (x2 - x0)) / area;
+                        double w2 = ((x1 - x0) * (py - y0) - (y1 - y0) * (px - x0)) / area;
+                        double w0 = 1.0 - w1 - w2;
+                        const double eps = 1e-6;
+                        if (w0 < -eps || w1 < -eps || w2 < -eps) continue;
+
+                        double u = w0 * u0 + w1 * u1 + w2 * u2;
+                        double v = w0 * v0 + w1 * v1 + w2 * v2;
+                        double a = w0 * a0 + w1 * a1 + w2 * a2;
+                        if (a <= 0.002) continue;
+
+                        int di = (y * w + x) * 4;
+                        switch (pass)
+                        {
+                            case Pass.R:
+                                Bilinear(src, w, h, (float)(u * w), (float)(v * h), out byte rr, out _, out _);
+                                dst[di] = (byte)Math.Round(dst[di] * (1 - a) + rr * a);
+                                dst[di + 1] = (byte)Math.Round(dst[di + 1] * (1 - a));
+                                dst[di + 2] = (byte)Math.Round(dst[di + 2] * (1 - a));
+                                break;
+                            case Pass.G:
+                                Bilinear(src, w, h, (float)(u * w), (float)(v * h), out _, out byte gg, out _);
+                                dst[di + 1] = (byte)Math.Round(dst[di + 1] * (1 - a) + gg * a);
+                                dst[di + 2] = (byte)Math.Round(dst[di + 2] * (1 - a));
+                                break;
+                            case Pass.B:
+                                Bilinear(src, w, h, (float)(u * w), (float)(v * h), out _, out _, out byte bb);
+                                dst[di + 2] = (byte)Math.Round(dst[di + 2] * (1 - a) + bb * a);
+                                break;
+                            case Pass.Darken:   // 黑纹理叠暗：dst *= (1-a)
+                                dst[di] = (byte)Math.Round(dst[di] * (1 - a));
+                                dst[di + 1] = (byte)Math.Round(dst[di + 1] * (1 - a));
+                                dst[di + 2] = (byte)Math.Round(dst[di + 2] * (1 - a));
+                                break;
+                            case Pass.Brighten: // 白纹理叠光：dst = dst*(1-a) + 255*a
+                                dst[di] = (byte)Math.Round(dst[di] * (1 - a) + 255 * a);
+                                dst[di + 1] = (byte)Math.Round(dst[di + 1] * (1 - a) + 255 * a);
+                                dst[di + 2] = (byte)Math.Round(dst[di + 2] * (1 - a) + 255 * a);
+                                break;
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>双线性采样（像素中心 +0.5，边界钳制）。</summary>
+        private static void Bilinear(byte[] px, int w, int h, float sx, float sy,
+                                     out byte r, out byte g, out byte b)
+        {
+            float fx = sx - 0.5f, fy = sy - 0.5f;
+            int x0 = (int)Math.Floor(fx), y0 = (int)Math.Floor(fy);
+            float tx = fx - x0, ty = fy - y0;
+            int x1 = x0 + 1, y1 = y0 + 1;
+            x0 = Clamp(x0, 0, w - 1); x1 = Clamp(x1, 0, w - 1);
+            y0 = Clamp(y0, 0, h - 1); y1 = Clamp(y1, 0, h - 1);
+            r = Lerp2(px, w, x0, y0, x1, y1, tx, ty, 0);
+            g = Lerp2(px, w, x0, y0, x1, y1, tx, ty, 1);
+            b = Lerp2(px, w, x0, y0, x1, y1, tx, ty, 2);
+        }
+
+        private static byte Lerp2(byte[] px, int w, int x0, int y0, int x1, int y1, float tx, float ty, int c)
+        {
+            float top = px[(y0 * w + x0) * 4 + c] * (1 - tx) + px[(y0 * w + x1) * 4 + c] * tx;
+            float bot = px[(y1 * w + x0) * 4 + c] * (1 - tx) + px[(y1 * w + x1) * 4 + c] * tx;
+            return (byte)Math.Round(top * (1 - ty) + bot * ty);
+        }
+
+        private static int Clamp(int v, int lo, int hi) => v < lo ? lo : (v > hi ? hi : v);
+
+        private static void SavePng(byte[] rgba, string fileName)
+        {
+            try
+            {
+                string outDir = Path.Combine(Path.GetTempPath(), "opencode");
+                Directory.CreateDirectory(outDir);
+                string path = Path.Combine(outDir, fileName);
+
+                var info = new SKImageInfo(W, H, SKColorType.Rgba8888, SKAlphaType.Opaque);
+                using (var bmp = new SKBitmap(info))
+                {
+                    var span = bmp.GetPixels();
+                    Marshal.Copy(rgba, 0, span, rgba.Length);
+                    using (var img = SKImage.FromBitmap(bmp))
+                    using (var data = img.Encode(SKEncodedImageFormat.Png, 100))
+                        File.WriteAllBytes(path, data.ToArray());
+                }
+                Console.WriteLine("  PNG saved: " + path);
+            }
+            catch (Exception e) { Console.WriteLine("  PNG save skipped: " + e.Message); }
+        }
+    }
+}

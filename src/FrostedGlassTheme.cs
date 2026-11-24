@@ -24,7 +24,7 @@ namespace CuRmlGUI
     /// <para>注意：本主题按「暗色调背景」设计（暗玻璃 + 浅色文字/高光）。若在浅色背景上使用，
     /// 需要自行调整 tint 与文字颜色。</para>
     /// </summary>
-    public static class FrostedGlassTheme
+    public static partial class FrostedGlassTheme
     {
         /// <summary>主题 CSS。拼在 <see cref="WebGuiView.LoadDocument"/> 的 rcss 里即可覆盖库默认控件外观。</summary>
         public const string Css = @"
