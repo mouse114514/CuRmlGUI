@@ -141,6 +141,9 @@ namespace CuGlassProbe
                         glass.StaticSource = false;   // 每帧抓屏：面板背后是动态游戏画面
                         // 用户要求：液态去掉白色 tint 与反光（菲涅尔高光边），只看纯折射。
                         if (p.Kind == Kind.Liquid) glass.RimIntensity = 0f;
+                        // 凸透镜（中心放大、边缘无缝）：ReGlass 边缘折射实测是「边缘放大、中心正常」
+                        // （放大镜反了），凸透镜才是「凸起的圆」。k=0.12 → 中心放大 1.14 倍。
+                        if (p.Kind == Kind.Liquid) glass.LensStrength = 0.12f;
                     }
 
                     p.View = view;

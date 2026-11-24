@@ -153,7 +153,86 @@ namespace CuRmlGUI.RenderTest
             float saDeep = ShadowAlphaAt(shadow, PLeft - 60f, cy);   // 60px 外应几乎消失
             failures += Check(saDeep < sa, $"外阴影：离轮廓越远越淡（6px={sa:0} > 60px={saDeep:0}）");
 
+            // —— 9) 径向凸透镜（中心放大、边缘无缝）——
+            // 用户实测 ReGlass 边缘折射是「边缘放大、中心正常」（放大镜反了）。
+            // 凸透镜应该：中心附近采样点向面板中心收（放大背景），边缘无缝（恒等）。
+            failures += RunLensChecks();
+
             Console.WriteLine(failures == 0 ? "  ALL LIQUID RENDER CHECKS PASSED" : $"  {failures} LIQUID RENDER CHECK(S) FAILED");
+            return failures;
+        }
+
+        /// <summary>
+        /// 径向凸透镜专项：中心放大、边缘无缝、位移始终朝内。
+        /// <para>凸透镜模型 <c>s(r)=1−k(1−r/R)</c>，采样点 <c>q=c+(p−c)·s</c>。</para>
+        /// </summary>
+        private static int RunLensChecks()
+        {
+            int failures = 0;
+            const float k = 0.12f;
+            float cx = PLeft + PWidth * 0.5f, cy = PTop + PHeight * 0.5f;
+            float maxDepth = Math.Min(PWidth, PHeight) * 0.5f;
+
+            // 用凸透镜网格栅格化一张图。
+            var mesh = new GlassMesh();
+            float thickness = GlassMeshBuilder.ResolveThickness(PWidth, PHeight, 0f);
+            GlassMeshBuilder.BuildLiquid(mesh, PLeft, PTop, PWidth, PHeight, PRadius,
+                thickness, PIndex, W, H, strength: GlassRefraction.DefaultStrength, lensK: k);
+            byte[] g = (byte[])backdropRef().Clone();
+            Rasterize(mesh, mesh.Uvs, backdropRef(), W, H, g);
+
+            // —— 中心：凸透镜必须「放大」—— 中心点采样到的是背景中更靠中心的点。
+            //    RadialLensDisplacement 在中心 (p=c) 时 q=c（恒等），所以直接用中心正下方
+            //    一个浅深度点验证：它应采样到「比自身更靠中心」的源 y。
+            //    面板中心正下方 depth 处，深度 = probe，采样压缩 s<1 → 源 y 更靠中心（更小）。
+            const float probe = 8f;
+            float px = cx, py = cy + probe;
+            float depth = maxDepth - probe;   // 中心正下方 probe 处的 SDF 深度
+            GlassRefraction.RadialLensDisplacement(px, py, cx, cy, depth, maxDepth, k,
+                out float ox, out float oy);
+            // 中心下方：位移朝内（朝上，oy<0），采样点 q = p + (ox,oy) 在 p 上方（更靠中心）。
+            failures += Check(oy < -0.5f, $"凸透镜：中心下方 {probe}px 位移朝内(上) oy={oy:0.0}（放大背景）");
+            failures += Check(Math.Abs(ox) < 0.01f, $"凸透镜：中心正下方无水平位移 ox={ox:0.0}");
+            // 采样点确实在面板内更靠中心的位置（比 p 更靠上）。
+            float wantY = py + oy;
+            failures += Check(wantY < py, $"凸透镜：采样点比原位置更靠中心 (wantY={wantY:0.0} < {py:0.0})");
+
+            // —— 边缘：无缝（恒等）—— SDF 深度归一化保证整圈轮廓 s=1。
+            //    取左边缘中点往里 0.5px（深度 0.5px），位移应 ≈0（轮廓上严格为 0，平滑渐变）。
+            float ex = PLeft + 0.5f, ey = cy;
+            GlassRefraction.RadialLensDisplacement(ex, ey, cx, cy, 0.5f, maxDepth, k,
+                out float eox, out float eoy);
+            float edgeDisp = (float)Math.Sqrt(eox * eox + eoy * eoy);
+            failures += Check(edgeDisp < 0.3f, $"凸透镜：边缘无缝（0.5px 处位移 {edgeDisp:0.0}px < 0.3px）");
+
+            // —— 位移处处朝内：面板四个象限的多个点，q 与中心连线方向与 p 相同（未越过中心）——
+            int allInward = 0, total = 0;
+            foreach (float fx in new[] { PLeft + 40f, cx, PLeft + PWidth - 40f })
+                foreach (float fy in new[] { PTop + 40f, cy, PTop + PHeight - 40f })
+                {
+                    float ddx = fx - cx, ddy = fy - cy;
+                    if (Math.Abs(ddx) < 1f && Math.Abs(ddy) < 1f) continue;
+                    float fglass = GlassRefraction.GlassUnitSdf(
+                        fx, fy, PLeft, PTop, PWidth, PHeight, PRadius, H, out float fgnx, out float fgny);
+                    float fdepth = -fglass * H;
+                    GlassRefraction.RadialLensDisplacement(fx, fy, cx, cy, fdepth, maxDepth, k,
+                        out float tx, out float ty);
+                    // 采样点相对中心的向量应仍在 p 的方向（未越过中心、未翻到外侧）。
+                    float qx = fx + tx - cx, qy = fy + ty - cy;
+                    bool sameDir = qx * ddx + qy * ddy > 0f;
+                    bool closer = (qx * qx + qy * qy) < (ddx * ddx + ddy * ddy);
+                    if (sameDir && closer) allInward++;
+                    total++;
+                }
+            failures += Check(allInward == total,
+                $"凸透镜：全部 {total} 个采样点朝内且更靠中心（实际 {allInward}/{total}）");
+
+            // —— 渲染验证：中心下方点实际读到的源 y 比自身更靠中心（放大）——
+            //    用编码图读回。中心正下方 probe 处读到的源 y 应 < 自身 y。
+            float gotY = ReadY(g, (int)px, (int)py);
+            failures += Check(gotY < py - 0.5f,
+                $"凸透镜(渲染)：中心下方 ({px:0},{py:0}) 读到源 y={gotY:0.0} < {py:0.0}（放大）");
+
             return failures;
         }
 

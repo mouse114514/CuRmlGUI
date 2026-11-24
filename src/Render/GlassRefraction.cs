@@ -45,6 +45,14 @@ namespace CuRmlGUI.Render
         /// </summary>
         public const float DefaultStrength = 0.12f;
 
+        /// <summary>
+        /// 径向凸透镜强度（<see cref="RadialLensDisplacement"/> 的 <c>k</c>）。
+        /// <b>默认 0 = 关</b>：走 ReGlass 边缘折射公式。设 &gt;0（如 0.12）时液态改用
+        /// 凸透镜（中心放大 <c>1/(1−k)</c> 倍、边缘无缝）—— 用户实测 ReGlass 边缘折射
+        /// 是「边缘放大、中心正常」（反了），凸透镜才是放大镜的正确观感。
+        /// </summary>
+        public const float DefaultLensK = 0f;
+
         // ------------------------------------------------------------------ ReGlass 默认值
         // 全部来自 ReGlassConfig / ReGlassSettingsIO（默认配置，未覆盖），不是随手挑的数。
         // 注意：DefaultStrength / DefaultIndex / DefaultShadowFactor 是**本库**的出厂默认，
@@ -246,6 +254,56 @@ namespace CuRmlGUI.Render
             // 沿 −n（朝玻璃内部）位移：边缘看到的其实是玻璃内侧折射出来的背景。
             ox = -nx * edge * strengthPx;
             oy = -ny * edge * strengthPx;
+        }
+
+        // ------------------------------------------------------------------ 径向凸透镜
+
+        /// <summary>
+        /// <b>径向凸透镜位移</b>（中心放大、边缘无缝）—— 替代 ReGlass 的「边缘折射」。
+        ///
+        /// <para>ReGlass 的 <see cref="EdgeDisplacement"/> 是<b>玻璃板边缘折射</b>：位移沿法线、
+        /// 大小在<b>边缘最大</b>、向中心衰减到 0 —— 平板玻璃只在边缘倒角处折射，中心是平玻璃。
+        /// 实测观感是「<b>边缘放大、中心正常</b>」（放大镜反过来了），用户据此指出方向错误。</para>
+        ///
+        /// <para>凸透镜（放大镜）应该<b>中心放大</b>：面板内一点 <c>p</c>（中心 <c>c</c>），
+        /// 采样压缩系数 <c>s = 1 − k·(depth / maxDepth)</c>，其中 <c>depth</c> 是
+        /// <c>p</c> 到<b>最近轮廓</b>的深度（SDF，0 = 在轮廓上，中心最大）：
+        /// <list type="bullet">
+        /// <item>中心 <c>depth = maxDepth → s = 1−k</c>：采样点 <c>q = c + (p−c)·s</c> 比 <c>p</c>
+        /// 更靠中心，中心区域显示的是被<b>放大</b>的背景（<c>1/(1−k)</c> 倍）。</item>
+        /// <item>轮廓 <c>depth = 0 → s = 1</c>：恒等映射，<b>整圈轮廓无缝</b>过渡到面板外的背景
+        /// （不像「到中心欧氏距离」会因轮廓各点到中心距离不同而在边缘中点留缝）。</item>
+        /// </list>
+        /// 位移 <c>q−p = (p−c)·(s−1)</c> 始终<b>朝内</b>（指向中心），大小随深度增大。</para>
+        /// </summary>
+        /// <param name="px">点 X（屏幕像素，y 向下）。</param>
+        /// <param name="py">点 Y。</param>
+        /// <param name="cx">面板中心 X。</param>
+        /// <param name="cy">面板中心 Y。</param>
+        /// <param name="depthPx">该点到最近轮廓的深度（像素，0 = 轮廓上，中心最大）。</param>
+        /// <param name="maxDepthPx">面板中心到最近轮廓的深度（像素，&gt;0）。</param>
+        /// <param name="k">凸透镜强度（0~1；0 = 无折射；0.12 ≈ 中心放大 1.14 倍）。</param>
+        /// <param name="ox">输出：采样点 X 偏移。</param>
+        /// <param name="oy">输出：采样点 Y 偏移。</param>
+        public static void RadialLensDisplacement(
+            float px, float py, float cx, float cy,
+            float depthPx, float maxDepthPx, float k,
+            out float ox, out float oy)
+        {
+            ox = 0f;
+            oy = 0f;
+            if (maxDepthPx <= 1e-4f || k <= 0f) return;
+
+            float dr = depthPx / maxDepthPx;
+            if (dr < 0f) dr = 0f;
+            if (dr > 1f) dr = 1f;
+
+            // 中心 dr=1 → s=1−k（放大最多）；轮廓 dr=0 → s=1（无缝）。
+            float s = 1f - k * dr;
+            float m = s - 1f;   // = −k·dr ≤ 0：位移始终指向中心。
+            float dx = px - cx, dy = py - cy;
+            ox = dx * m;
+            oy = dy * m;
         }
 
         // ------------------------------------------------------------------ ReGlass 对齐

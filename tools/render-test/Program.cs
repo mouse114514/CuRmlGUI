@@ -68,6 +68,10 @@ namespace CuRmlGUI.RenderTest
             if (Array.IndexOf(args, "--profile") >= 0)
                 return LiquidGlassPreview.RunProfile();
 
+            // 径向凸透镜实验：中心放大 vs 边缘放大（ReGlass 边缘折射）对照。
+            if (Array.IndexOf(args, "--lens") >= 0)
+                return LiquidGlassPreview.RunLens();
+
             // 默认字体路径是 segoeui.ttf，其族名为 "Segoe UI"；族名不匹配时 RmlUi 不绘制字形。
             string family = "Segoe UI";
             string extraFont = @"..\font-probe\out\unifont-17.0.04.otf";

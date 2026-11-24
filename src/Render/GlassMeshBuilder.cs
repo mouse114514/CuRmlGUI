@@ -157,7 +157,8 @@ namespace CuRmlGUI.Render
                                        float fresnelFactor = GlassRefraction.DefaultFresnelFactor,
                                        float glareRange = GlassRefraction.DefaultGlareRange,
                                        float glareHardness = GlassRefraction.DefaultGlareHardness,
-                                       float strength = GlassRefraction.DefaultStrength)
+                                       float strength = GlassRefraction.DefaultStrength,
+                                       float lensK = 0f)
         {
             mesh.Clear();
             mesh.HasDispersion = true;
@@ -166,6 +167,10 @@ namespace CuRmlGUI.Render
             float r = Min(radius, Min(width, height) * 0.5f);
             thickness = ResolveThickness(width, height, thickness);
             float maxOffset = (float)Math.Sqrt(width * width + height * height);
+
+            // 径向凸透镜（中心放大、边缘无缝）需要的面板几何。
+            float cx = left + width * 0.5f, cy = top + height * 0.5f;
+            float maxDepth = Min(width, height) * 0.5f;   // 中心到最近轮廓的深度
 
             for (int i = 0; i < RingSteps; i++)
             {
@@ -178,14 +183,26 @@ namespace CuRmlGUI.Render
                     OutlinePoint(left + d, top + d, Max(0f, width - 2f * d), Max(0f, height - 2f * d),
                         rad, k, out float px, out float py);
 
-                    // 用**外轮廓**求 SDF：inset 轮廓上的点到外轮廓的距离恰好等于 d。
-                    // 全程在玻璃单位里算（ReGlass 的 SDF 空间）。
-                    float glass = GlassRefraction.GlassUnitSdf(
-                        px, py, left, top, width, height, r, screenHeight, out float nx, out float ny);
-
-                    GlassRefraction.ReGlassDisplacement(
-                        glass, nx, ny, thickness, refFactor, strength, screenWidth, screenHeight,
-                        out float ox, out float oy);
+                    float ox, oy;
+                    if (lensK > 0f)
+                    {
+                        // 凸透镜：中心放大、边缘无缝。深度用 SDF（轮廓=0 无缝，中心最大放大）。
+                        float glass = GlassRefraction.GlassUnitSdf(
+                            px, py, left, top, width, height, r, screenHeight, out float lnx, out float lny);
+                        float depthPx = -glass * screenHeight;
+                        GlassRefraction.RadialLensDisplacement(
+                            px, py, cx, cy, depthPx, maxDepth, lensK, out ox, out oy);
+                    }
+                    else
+                    {
+                        // 用**外轮廓**求 SDF：inset 轮廓上的点到外轮廓的距离恰好等于 d。
+                        // 全程在玻璃单位里算（ReGlass 的 SDF 空间）。
+                        float glass = GlassRefraction.GlassUnitSdf(
+                            px, py, left, top, width, height, r, screenHeight, out float nx, out float ny);
+                        GlassRefraction.ReGlassDisplacement(
+                            glass, nx, ny, thickness, refFactor, strength, screenWidth, screenHeight,
+                            out ox, out oy);
+                    }
 
                     // 位移夹到对角线以内：极端参数下采样点不能跑到屏幕外太远
                     // （RT 是 Clamp 采样，跑太远会整片糊成一个颜色）。
@@ -213,7 +230,6 @@ namespace CuRmlGUI.Render
 
             // 中心：位移恒为 0 → 恒等映射（这就是「平玻璃」）。
             int center = mesh.VertexCount;
-            float cx = left + width * 0.5f, cy = top + height * 0.5f;
             float cu = cx / screenWidth, cv = cy / screenHeight;
             mesh.AddVertex(cx, cy, cu, cv, cu, cv, cu, cv, 255);
 

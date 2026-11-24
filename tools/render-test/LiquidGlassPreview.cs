@@ -210,6 +210,78 @@ namespace CuRmlGUI.RenderTest
             SavePng(outward, "lg-prof-" + name + "-outward.png");
         }
 
+        /// <summary>
+        /// <b>径向凸透镜实验</b>：把位移从「ReGlass 边缘折射（沿法线、大小∝到边缘距离）」
+        /// 换成「径向凸透镜（方向沿面板中心径向、中心放大最多、边缘无缝）」。
+        ///
+        /// <para>模型：面板内一点 <c>p</c>（中心 <c>c</c>，到中心距离 <c>r</c>），采样压缩系数
+        /// <c>s(r) = 1 − k·(1 − r/R)</c>（<c>R</c> = 半对角线，最远角点），
+        /// 采样点 <c>q = c + (p − c)·s</c>。中心 <c>s = 1−k</c>（放大最多，背景被「拉大」），
+        /// 边缘 <c>s = 1</c>（无缝）。位移 <c>q−p = (p−c)·(s−1)</c> 始终<b>朝内</b>（指向中心）。</para>
+        ///
+        /// <para>输出 <c>lg-lens-k{k×100}.png</c>，找「中心放大、边缘压缩」的凸透镜观感，
+        /// 对照 <c>rect-inward</c>（当前边缘折射 = 梯形/边缘放大）。</para>
+        /// </summary>
+        public static int RunLens()
+        {
+            Console.WriteLine("\n=== LiquidGlassPreview / 径向凸透镜实验 ===");
+            byte[] scene = MakeScene(W, H);
+            SavePng(scene, "lg-lens-scene.png");
+
+            const float left = 400f, top = 150f, width = 480f, height = 420f, radius = 210f;
+            float[] ks = { 0.06f, 0.10f, 0.14f, 0.20f };
+
+            foreach (float k in ks)
+            {
+                byte[] composite = (byte[])scene.Clone();
+
+                // 阴影不变（库默认）。
+                var shadowMesh = new GlassMesh();
+                GlassMeshBuilder.BuildShadow(shadowMesh, left, top, width, height, radius,
+                    GlassRefraction.DefaultShadowExpand, GlassRefraction.DefaultShadowFactor,
+                    GlassRefraction.DefaultShadowOffsetY, W, H);
+                Rasterize(shadowMesh, shadowMesh.Uvs, scene, Pass.Darken, composite);
+
+                // 凸透镜折射：复用 BuildLiquid 的几何（顶点/索引），只替换 UV 为径向凸透镜位移。
+                var mesh = new GlassMesh();
+                GlassMeshBuilder.BuildLiquid(mesh, left, top, width, height, radius,
+                    0f, GlassRefraction.DefaultIndex, W, H,
+                    dispersion: GlassRefraction.DefaultDispersion,
+                    fresnelFactor: 0f, strength: GlassRefraction.DefaultStrength);
+
+                var lensUvs = RadialLensUvs(mesh, left, top, width, height, k);
+                Rasterize(mesh, lensUvs, scene, Pass.Full, composite);
+
+                SavePng(composite, "lg-lens-k" + (int)Math.Round(k * 100f) + ".png");
+            }
+
+            Console.WriteLine("  lens matrix written: k {6,10,14,20} (center magnification, radial inward)");
+            return 0;
+        }
+
+        /// <summary>把网格 UV 换成径向凸透镜位移（中心放大、边缘无缝，SDF 深度归一化）。</summary>
+        private static List<float> RadialLensUvs(GlassMesh mesh,
+            float left, float top, float width, float height, float k)
+        {
+            float cx = left + width * 0.5f, cy = top + height * 0.5f;
+            float maxDepth = Math.Min(width, height) * 0.5f;
+            float r = Math.Min(width, height) * 0.5f;
+
+            var uvs = new List<float>(mesh.Uvs.Count);
+            for (int i = 0; i < mesh.Uvs.Count; i += 2)
+            {
+                float px = mesh.Positions[i], py = mesh.Positions[i + 1];
+                float glass = GlassRefraction.GlassUnitSdf(
+                    px, py, left, top, width, height, r, H, out float lnx, out float lny);
+                float depthPx = -glass * H;
+                GlassRefraction.RadialLensDisplacement(
+                    px, py, cx, cy, depthPx, maxDepth, k, out float ox, out float oy);
+                uvs.Add((px + ox) / W);
+                uvs.Add((py + oy) / H);
+            }
+            return uvs;
+        }
+
         // ---------------------------------------------------------------- 背景场景        /// <summary>
         /// 内容丰富的背景：天→地渐变 + 透视道路线 + 全屏网格 + 棋盘格带 + 彩色球体。
         /// 直线与高频细节是「折射一眼可见」的关键 —— 它们穿过面板边缘会被弯折。
