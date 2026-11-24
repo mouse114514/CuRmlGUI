@@ -76,7 +76,7 @@ namespace CuUiSkin
         private Transform _moodlesRoot;   // 状态图标行的原版容器（运行时动态生成子节点）
 
         /// <summary>诊断日志开关：定位镜像几何画到哪去了。定位完改回 false。</summary>
-        private static readonly bool Diagnose = true;
+        private static readonly bool Diagnose = false;
 
         /// <summary>诊断快照上限：只打前几次（避免刷屏），定位完把 Diagnose 改回 false。</summary>
         private const int DiagnoseMaxLogs = 6;
