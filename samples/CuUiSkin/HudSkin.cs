@@ -76,7 +76,11 @@ namespace CuUiSkin
         private Transform _moodlesRoot;   // 状态图标行的原版容器（运行时动态生成子节点）
 
         /// <summary>诊断日志开关：定位镜像几何画到哪去了。定位完改回 false。</summary>
-        private static readonly bool Diagnose = false;
+        private static readonly bool Diagnose = true;
+
+        /// <summary>诊断快照上限：只打前几次（避免刷屏），定位完把 Diagnose 改回 false。</summary>
+        private const int DiagnoseMaxLogs = 6;
+        private int _diagLogs;
 
         /// <summary>诊断开关：镜像整体开/关。用来判断「画面上剩下的东西是不是我画的」。验证完改回 true。</summary>
         private static readonly bool MirrorEnabled = true;
@@ -108,8 +112,14 @@ namespace CuUiSkin
             int w = Mathf.Max(1, Screen.width), h = Mathf.Max(1, Screen.height);
             if (w != _w || h != _h) { _w = w; _h = h; _view.SetSize(w, h, UiScale()); }
 
-            SyncMirror();
-            SyncMoodles();
+            // 同步可能因原版节点被销毁 / 集合变动等抛异常；**绝不能让异常阻断 _view.Update()**，
+            // 否则视图当帧不重绘 → 画面永远是空白（这就是「无 UI」的直接机制）。
+            // 每个同步各自兜住异常，最后无条件执行 _view.Update()。
+            try { SyncMirror(); }
+            catch (Exception e) { Log?.LogError("[CuRmlGUI] HudSkin SyncMirror: " + e); }
+
+            try { SyncMoodles(); }
+            catch (Exception e) { Log?.LogError("[CuRmlGUI] HudSkin SyncMoodles: " + e); }
 
             try { _view.Update(); ForwardMouse(); }
             catch (Exception e) { Log?.LogError("[CuRmlGUI] HudSkin: " + e); }
@@ -280,7 +290,12 @@ namespace CuUiSkin
 
             // 诊断开关：定位「镜像元素画到哪去了」。定位完把 Diagnose 改回 false 即可。
             _diag -= Time.unscaledDeltaTime;
-            if (Diagnose && _diag <= 0f) { _diag = 1f; LogDiagnostics(); }
+            if (Diagnose && _diag <= 0f && _diagLogs < DiagnoseMaxLogs)
+            {
+                _diag = 1f;
+                _diagLogs++;
+                LogDiagnostics();
+            }
         }
 
         /// <summary>
@@ -526,6 +541,7 @@ namespace CuUiSkin
 
         private static string ReadText(Component c)
         {
+            if (c == null) return "";
             if (c is TextMeshProUGUI t) return t.text;
             if (c is UnityEngine.UI.Text u) return u.text;
             return "";
@@ -583,16 +599,20 @@ namespace CuUiSkin
                 _view.SetElementProperty(id, "display", bg != null && bg.enabled ? "" : "none");
             }
 
-            // 删除已经消失的 moodle 的玻璃块
+            // 删除已经消失的 moodle 的玻璃块。
+            // 注意：不能在 foreach (_moodles) 里直接 Remove —— 那会抛
+            // InvalidOperationException（Collection was modified），并把异常抛出 Update，
+            // 导致 _view.Update() 当帧不执行。先收集过期 key，循环结束再删。
             if (_moodles.Count == seen.Count) return;
+            List<string> stale = null;
             foreach (var kv in _moodles)
             {
-                if (!seen.Contains(kv.Key))
-                {
-                    _view.RemoveElement(kv.Key);
-                    _moodles.Remove(kv.Key);
-                }
+                if (seen.Contains(kv.Key)) continue;
+                _view.RemoveElement(kv.Key);
+                (stale ?? (stale = new List<string>())).Add(kv.Key);
             }
+            if (stale != null)
+                for (int i = 0; i < stale.Count; i++) _moodles.Remove(stale[i]);
         }
 
         // ------------------------------------------------------------------ 布局参数读取
@@ -600,6 +620,7 @@ namespace CuUiSkin
         /// <summary>从原版 TMP 组件读字号（fallback 20px）。</summary>
         private static float FontSize(Component c)
         {
+            if (c == null) return 20f;
             if (c is TextMeshProUGUI t) return Mathf.Max(6f, t.fontSize);
             if (c is UnityEngine.UI.Text u) return Mathf.Max(6f, u.fontSize);
             return 20f;
@@ -608,6 +629,7 @@ namespace CuUiSkin
         /// <summary>从原版 TMP 读对齐（fallback center）。</summary>
         private static string AlignOf(Component c)
         {
+            if (c == null) return "center";
             int a = 1;
             if (c is TextMeshProUGUI t) a = (int)t.alignment;
             else if (c is UnityEngine.UI.Text u) a = (int)u.alignment;
