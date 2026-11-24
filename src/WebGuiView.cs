@@ -615,55 +615,67 @@ select selectbox option:hover {
 
             bool repaint = Event.current != null && Event.current.type == EventType.Repaint;
 
-            if (repaint && _glass != null && _glass.Visible)
+            // 呈现期间可能内部有 Graphics.Blit（液态档在 Capture 里把抓屏拷进 _glass），
+            // 那会把「当前激活的 RenderTexture」改到目标 RT。这里做一次兜底保存/还原，
+            // 保证 OnGUI 后续（玻璃网格、UI 纹理）仍然画到后备缓冲而不是某张 RT 上
+            // —— 否则屏幕表现就是「整块视图连文字都不可见」。
+            RenderTexture prevTarget = RenderTexture.active;
+            try
             {
-                var c = GUI.color;
+                if (repaint && _glass != null && _glass.Visible)
+                {
+                    var c = GUI.color;
+                    try
+                    {
+                        // 以 alpha=0 画一次 UI：触发 GUI 合帧，使抓屏拿到「含游戏 UGUI、不含我们 UI」的画面。
+                        GUI.color = new Color(1f, 1f, 1f, 0f);
+                        GUI.DrawTexture(dst, tex, ScaleMode.StretchToFill, true);
+                    }
+                    finally
+                    {
+                        GUI.color = c;
+                    }
+
+                    try
+                    {
+                        _glass.Capture();
+                        // 缩放走「蒙版区域」而不是放大模糊图：模糊按最大尺寸算一次，
+                        // 面板缩小时只裁剪可见区域，纹路不会被拉伸。
+                        _glass.RectScale = scale;
+                        _glass.PresentOffset = new Vector2(0f, offsetY);
+                        _glass.PresentAlpha = alpha;
+                        _glass.Draw();   // 抓屏之后画玻璃网格（位于 UI 纹理之下）
+                    }
+                    catch (Exception e)
+                    {
+                        Debug.LogError("[CuRmlGUI] GPU glass present failed: " + e);
+                        DisableGpuGlass();
+                    }
+                }
+
+                if (repaint && betweenGlassAndUi != null)
+                {
+                    try { betweenGlassAndUi(); }
+                    catch (Exception e) { Debug.LogError("[CuRmlGUI] PresentOnGui interlude failed: " + e); }
+                }
+
+                int prevDepth = GUI.depth;
+                var prevColor = GUI.color;
                 try
                 {
-                    // 以 alpha=0 画一次 UI：触发 GUI 合帧，使抓屏拿到「含游戏 UGUI、不含我们 UI」的画面。
-                    GUI.color = new Color(1f, 1f, 1f, 0f);
+                    GUI.depth = guiDepth;
+                    if (alpha < 0.999f) GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01(alpha));
                     GUI.DrawTexture(dst, tex, ScaleMode.StretchToFill, true);
                 }
                 finally
                 {
-                    GUI.color = c;
+                    GUI.color = prevColor;
+                    GUI.depth = prevDepth;
                 }
-
-                try
-                {
-                    _glass.Capture();
-                    // 缩放走「蒙版区域」而不是放大模糊图：模糊按最大尺寸算一次，
-                    // 面板缩小时只裁剪可见区域，纹路不会被拉伸。
-                    _glass.RectScale = scale;
-                    _glass.PresentOffset = new Vector2(0f, offsetY);
-                    _glass.PresentAlpha = alpha;
-                    _glass.Draw();   // 抓屏之后画玻璃网格（位于 UI 纹理之下）
-                }
-                catch (Exception e)
-                {
-                    Debug.LogError("[CuRmlGUI] GPU glass present failed: " + e);
-                    DisableGpuGlass();
-                }
-            }
-
-            if (repaint && betweenGlassAndUi != null)
-            {
-                try { betweenGlassAndUi(); }
-                catch (Exception e) { Debug.LogError("[CuRmlGUI] PresentOnGui interlude failed: " + e); }
-            }
-
-            int prevDepth = GUI.depth;
-            var prevColor = GUI.color;
-            try
-            {
-                GUI.depth = guiDepth;
-                if (alpha < 0.999f) GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01(alpha));
-                GUI.DrawTexture(dst, tex, ScaleMode.StretchToFill, true);
             }
             finally
             {
-                GUI.color = prevColor;
-                GUI.depth = prevDepth;
+                RenderTexture.active = prevTarget;
             }
         }
 

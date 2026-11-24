@@ -472,24 +472,34 @@ namespace CuRmlGUI.Render
             // 默认每帧都抓 —— 库不能假设调用方的背景是静止的（HUD/演示页/其它模组）。
             if (StaticSource && _captured && !_sourceDirty) return;
 
-            if (SourceTexture != null)
+            // Graphics.Blit / ScreenCapture 都会把「当前激活的 RenderTexture」改到目标 RT，
+            // 而且不会自动还原。这里是在 OnGUI 里被调用的：一旦不还原，同一个 OnGUI
+            // 之后画的玻璃网格、以及 PresentOnGui 末尾那张 UI 纹理，全部会画进这张 RT
+            // 而不是后备缓冲 —— 屏幕上的表现就是「整个视图（连文字）一个像素都没有」。
+            // 磨砂档之所以没这个毛病，是它在 Update 的 Blur() 里自己做了保存/还原。
+            RenderTexture prevActive = RenderTexture.active;
+            try
             {
-                Graphics.Blit(SourceTexture, _screen);
-            }
-            else
-            {
-                ScreenCapture.CaptureScreenshotIntoRenderTexture(_screen);
-            }
-            _captured = true;
+                if (SourceTexture != null)
+                {
+                    Graphics.Blit(SourceTexture, _screen);
+                }
+                else
+                {
+                    ScreenCapture.CaptureScreenshotIntoRenderTexture(_screen);
+                }
+                _captured = true;
 
-            // 液态档不做任何模糊：抓到的画面原样就是采样源。在这里（而不是 Update 的
-            // Blur 里）直接交给 _glass，因为 Capture 就在 Draw 之前 —— 液态玻璃吃到的是
-            // **当帧**背景，没有磨砂档那样的一帧延迟。
-            if (Mode == GlassMode.Liquid && _glass != null)
+                // 液态档的「抓屏 → _glass」**不能在这里做**：
+                // ScreenCapture.CaptureScreenshotIntoRenderTexture 是帧末才把画面填进 _screen 的，
+                // 同一次 OnGUI 里紧接着 Blit 拿到的是一张还没填充的空 RT —— 液态玻璃就会采样到
+                // 纯黑，屏幕上表现为「一坨黑 + 一圈白边」，完全没有折射。
+                // 真正的拷贝放到下一帧的 Blur() 里（那时 _screen 已经有内容了），
+                // 代价是 1 帧延迟，与磨砂档一致。
+            }
+            finally
             {
-                Graphics.Blit(_screen, _glass);
-                _ready = true;
-                _sourceDirty = false;
+                RenderTexture.active = prevActive;
             }
         }
 
@@ -516,8 +526,27 @@ namespace CuRmlGUI.Render
         /// </summary>
         public void Blur()
         {
-            // 液态档：零模糊。
-            if (Mode == GlassMode.Liquid) return;
+            // 液态档：不做模糊，但**必须**在这里（Update、即抓屏完成的下一帧）把 _screen
+            // 拷进 _glass。抓屏是帧末填充的，同帧拷贝只能拿到黑图（见 Capture 的注释）。
+            if (Mode == GlassMode.Liquid)
+            {
+                if (!Visible || !_captured || _glass == null) return;
+                if (StaticSource && _ready && !_sourceDirty) return;
+
+                EnsureTargets();
+                RenderTexture prevLiquid = RenderTexture.active;
+                try
+                {
+                    Graphics.Blit(_screen, _glass);
+                    _ready = true;
+                    _sourceDirty = false;
+                }
+                finally
+                {
+                    RenderTexture.active = prevLiquid;
+                }
+                return;
+            }
 
             // 还没有抓屏时模糊的是未初始化的 RT：跳过，等第一次 Capture 之后再做。
             if (!Visible || _blitMat == null || !_captured) return;
