@@ -159,9 +159,58 @@ namespace CuRmlGUI.RenderTest
             return 0;
         }
 
-        // ---------------------------------------------------------------- 背景场景
-
         /// <summary>
+        /// <b>折射方向实验</b>：同一背景上把「当前实现（向内/放大）」与「翻转符号（向外/压缩）」
+        /// 各渲染一遍，胶囊形与矩形各一张，对照老版 ReGlass 参考截图判断方向对不对。
+        ///
+        /// <para>网格本身由 <see cref="GlassMeshBuilder.BuildLiquid"/> 生成（烘的是「向内」位移），
+        /// 翻转版本在 UV 上做 <c>uv' = (2·pos − uv·screen)/screen</c>，即把采样点对面板位置镜像
+        /// —— 采样方向从「朝中心」变成「朝边缘」，其余数学不变。</para>
+        /// </summary>
+        public static int RunProfile()
+        {
+            Console.WriteLine("\n=== LiquidGlassPreview / 折射方向实验 ===");
+            byte[] scene = MakeScene(W, H);
+            SavePng(scene, "lg-prof-scene.png");
+
+            float thickness = 0f;   // 自动（短边一半）
+            float index = GlassRefraction.DefaultIndex;
+            float strength = GlassRefraction.DefaultStrength;
+            float disp = GlassRefraction.DefaultDispersion;
+
+            RenderProfile("capsule", 360f, 200f, 560f, 320f, 160f, scene, thickness, index, strength, disp);
+            RenderProfile("rect", 400f, 150f, 480f, 420f, 18f, scene, thickness, index, strength, disp);
+            // 探针卡片实际形态：480×420、胶囊圆角 210（短边一半）—— 这就是要上屏的那块。
+            RenderProfile("card", 400f, 150f, 480f, 420f, 210f, scene, thickness, index, strength, disp);
+            return 0;
+        }
+
+        private static void RenderProfile(string name, float left, float top, float width, float height,
+            float radius, byte[] scene, float thickness, float index, float strength, float disp)
+        {
+            var mesh = new GlassMesh();
+            GlassMeshBuilder.BuildLiquid(mesh, left, top, width, height, radius,
+                thickness, index, W, H, dispersion: disp, fresnelFactor: 0f, strength: strength);
+
+            byte[] inward = (byte[])scene.Clone();
+            Rasterize(mesh, mesh.Uvs, scene, Pass.Full, inward);
+            SavePng(inward, "lg-prof-" + name + "-inward.png");
+
+            // 翻转：采样点对面板位置镜像（采样方向反向）。
+            var flipped = new List<float>(mesh.Uvs.Count);
+            for (int i = 0; i < mesh.Uvs.Count; i += 2)
+            {
+                float px = mesh.Positions[i], py = mesh.Positions[i + 1];
+                float u = mesh.Uvs[i], v = mesh.Uvs[i + 1];
+                flipped.Add((2f * px - u * W) / W);
+                flipped.Add((2f * py - v * H) / H);
+            }
+            byte[] outward = (byte[])scene.Clone();
+            Rasterize(mesh, flipped, scene, Pass.Full, outward);
+            SavePng(outward, "lg-prof-" + name + "-outward.png");
+        }
+
+        // ---------------------------------------------------------------- 背景场景        /// <summary>
         /// 内容丰富的背景：天→地渐变 + 透视道路线 + 全屏网格 + 棋盘格带 + 彩色球体。
         /// 直线与高频细节是「折射一眼可见」的关键 —— 它们穿过面板边缘会被弯折。
         /// </summary>

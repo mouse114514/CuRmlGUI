@@ -64,6 +64,10 @@ namespace CuRmlGUI.RenderTest
             if (Array.IndexOf(args, "--tune") >= 0)
                 return LiquidGlassPreview.RunTune();
 
+            // 折射方向实验：只跑「向内 vs 向外」对照，不需要加载原生库。
+            if (Array.IndexOf(args, "--profile") >= 0)
+                return LiquidGlassPreview.RunProfile();
+
             // 默认字体路径是 segoeui.ttf，其族名为 "Segoe UI"；族名不匹配时 RmlUi 不绘制字形。
             string family = "Segoe UI";
             string extraFont = @"..\font-probe\out\unifont-17.0.04.otf";

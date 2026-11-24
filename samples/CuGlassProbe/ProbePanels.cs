@@ -132,8 +132,12 @@ namespace CuGlassProbe
                         var glass = view.EnableGpuGlass(
                             new[] { "card" },
                             p.Kind == Kind.Liquid ? GlassMode.Liquid : GlassMode.Frosted);
-                        glass.CapsuleRadius = false;
-                        glass.CornerRadius = 18;
+                        // 液态用胶囊形（圆角 = 短边一半，库默认 CapsuleRadius=true）：
+                        // ReGlass 的面板是胶囊形，折射沿胶囊法线旋转，端部圆润凸起 = 「凸起的圆」。
+                        // 矩形面板（CornerRadius=18）的中段法线纯垂直，地平线笔直下压、两端急折 = 梯形
+                        // （用户抱怨的形状）——形状选错，折射物理上必然是梯形，与参数无关。
+                        glass.CapsuleRadius = true;
+                        glass.CornerRadius = (int)(CardH / 2f);   // 胶囊：圆角 = 短边一半（210），与 CSS 圆角一致
                         glass.StaticSource = false;   // 每帧抓屏：面板背后是动态游戏画面
                         // 用户要求：液态去掉白色 tint 与反光（菲涅尔高光边），只看纯折射。
                         if (p.Kind == Kind.Liquid) glass.RimIntensity = 0f;
@@ -179,11 +183,16 @@ namespace CuGlassProbe
             string border = p.Kind == Kind.Liquid
                 ? "" : " border-width: 1px; border-color: rgba(255,255,255,0.28);";
 
+            // 液态卡片用胶囊形：圆角 = 短边一半（CardH/2 = 210px），与 GpuGlass 的
+            // CapsuleRadius=true 一致，折射才能呈现「凸起的圆」（矩形=梯形）。
+            string radius = p.Kind == Kind.Liquid
+                ? Fmt(CardH / 2f) : "18px";
+
             css = "body { width: 100%; height: 100%; font-family: " + _family + "; color: #ffffff; }"
                 + ".card { position: absolute;"
                 + " left: " + Fmt(p.Left) + "px; top: " + Fmt(Top) + "px;"
                 + " width: " + Fmt(CardW) + "px; height: " + Fmt(CardH) + "px;"
-                + " border-radius: 18px;" + border + " padding: 26px; "
+                + " border-radius: " + radius + ";" + border + " padding: 26px; "
                 + bg + " }"
                 + ".card .title { font-size: 30px; line-height: 46px; }"
                 + ".card .line { font-size: 20px; line-height: 36px; }";
