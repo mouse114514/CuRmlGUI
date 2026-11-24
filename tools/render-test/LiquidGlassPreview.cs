@@ -79,39 +79,39 @@ namespace CuRmlGUI.RenderTest
         }
 
         /// <summary>
-        /// <b>折射带参数扫描</b>：同一背景、同一面板尺寸（480×420，与
-        /// <c>samples/CuGlassProbe</c> 里那块卡片一致），只改「折射带厚度」与「位移强度」，
-        /// 每个组合输出一张 PNG（<c>lg-tune-t{厚度}-s{强度×100}.png</c>），供肉眼选型。
+        /// <b>体积/阴影参数扫描</b>：同一背景、同一面板（480×420，探针卡片大小）。
         ///
-        /// <para>游戏里默认厚度 13.15px 太窄 —— 只有紧贴边框的一两像素在弯折，
-        /// 看起来像「一条细缝」。这里就是要把这个数定到一个「看得出是厚玻璃透镜」的值。</para>
+        /// <para>Part A（体积）：厚度固定为自动（短边一半 209px），只变「位移强度 × 折射率」，
+        /// 输出 <c>lg-vol-s{强度×100}-i{折射率×10}.png</c> —— 找「更有体积感、又不糊」的组合。</para>
+        /// <para>Part B（阴影）：折射用库默认，只变「阴影强度 × 扩散」，输出
+        /// <c>lg-sh-f{强度×1000}-e{扩散}.png</c>。</para>
         /// </summary>
         public static int RunTune()
         {
-            Console.WriteLine("\n=== LiquidGlassPreview / 折射带参数扫描 ===");
+            Console.WriteLine("\n=== LiquidGlassPreview / 体积 + 阴影参数扫描 ===");
 
             const float left = 400f, top = 150f, width = 480f, height = 420f, radius = 18f;
 
-            float index = GlassRefraction.DefaultIndex;
             float disp = GlassRefraction.DefaultDispersion;
             float rim = 0f;   // 与库默认一致：无菲涅尔反光边
-            float shadow = GlassRefraction.DefaultShadowFactor;
 
             byte[] scene = MakeScene(W, H);
             SavePng(scene, "lg-tune-scene.png");
 
-            float[] thicknesses = { 84f, 110f, 147f, 168f, 210f };
-            float[] strengths = { 0.08f, 0.12f };
+            // —— Part A：体积（厚度自动 = 209px，变 strength × index）——
+            float thickness = GlassMeshBuilder.ResolveThickness(width, height, 0f);
+            float[] strengths = { 0.08f, 0.12f, 0.16f, 0.20f };
+            float[] indices = { 1.4f, 1.6f, 1.8f };
 
-            foreach (float thickness in thicknesses)
+            foreach (float strength in strengths)
             {
-                foreach (float strength in strengths)
+                foreach (float index in indices)
                 {
                     byte[] composite = (byte[])scene.Clone();
 
                     var shadowMesh = new GlassMesh();
                     GlassMeshBuilder.BuildShadow(shadowMesh, left, top, width, height, radius,
-                        GlassRefraction.DefaultShadowExpand, shadow,
+                        GlassRefraction.DefaultShadowExpand, GlassRefraction.DefaultShadowFactor,
                         GlassRefraction.DefaultShadowOffsetY, W, H);
                     Rasterize(shadowMesh, shadowMesh.Uvs, scene, Pass.Darken, composite);
 
@@ -121,16 +121,41 @@ namespace CuRmlGUI.RenderTest
                         fresnelFactor: rim, strength: strength);
                     Rasterize(mesh, mesh.Uvs, scene, Pass.Full, composite);
 
-                    var rimMesh = new GlassMesh();
-                    GlassMeshBuilder.BuildRim(rimMesh, left, top, width, height, radius, rim, W, H);
-                    Rasterize(rimMesh, rimMesh.Uvs, scene, Pass.Brighten, composite);
-
-                    SavePng(composite, "lg-tune-t" + (int)thickness
-                        + "-s" + (int)Math.Round(strength * 100f) + ".png");
+                    SavePng(composite, "lg-vol-s" + (int)Math.Round(strength * 100f)
+                        + "-i" + (int)Math.Round(index * 10f) + ".png");
                 }
             }
 
-            Console.WriteLine("  tune matrix written: thickness {26,40,60,84,110} x strength {8,12}");
+            // —— Part B：阴影（折射用库默认，变 factor × expand）——
+            float sIdx = GlassRefraction.DefaultIndex;
+            float sStr = GlassRefraction.DefaultStrength;
+            float[] factors = { 0.208f, 0.35f, 0.5f };
+            float[] expands = { 18.2f, 26f };
+
+            foreach (float factor in factors)
+            {
+                foreach (float expand in expands)
+                {
+                    byte[] composite = (byte[])scene.Clone();
+
+                    var shadowMesh = new GlassMesh();
+                    GlassMeshBuilder.BuildShadow(shadowMesh, left, top, width, height, radius,
+                        expand, factor, GlassRefraction.DefaultShadowOffsetY, W, H);
+                    Rasterize(shadowMesh, shadowMesh.Uvs, scene, Pass.Darken, composite);
+
+                    var mesh = new GlassMesh();
+                    GlassMeshBuilder.BuildLiquid(mesh, left, top, width, height, radius,
+                        thickness, sIdx, W, H, dispersion: disp,
+                        fresnelFactor: rim, strength: sStr);
+                    Rasterize(mesh, mesh.Uvs, scene, Pass.Full, composite);
+
+                    SavePng(composite, "lg-sh-f" + (int)Math.Round(factor * 1000f)
+                        + "-e" + (int)Math.Round(expand) + ".png");
+                }
+            }
+
+            Console.WriteLine("  volume matrix: strength {8,12,16,20} x index {1.4,1.6,1.8}; "
+                + "shadow matrix: factor {0.208,0.35,0.5} x expand {18.2,26}");
             return 0;
         }
 

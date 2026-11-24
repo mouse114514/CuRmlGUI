@@ -143,17 +143,19 @@ outColor = mix(outColor, vec4(fresTint,1.0), fresnelFactor * refFresFac * 0.7 * 
 
 ### 3.4 参数（`GpuGlassLayer`）
 
-全部默认值来自 ReGlass 的 `ReGlassConfig`（默认配置，未覆盖），不是随手挑的：
+默认值以 ReGlass 的 `ReGlassConfig` 为基准，但 `RefractionIndex` / `RefractionStrength` /
+`ShadowStrength` 已按用户观感调过（见各行「本库」注）：
 
 | 参数 | 默认 | 含义 / 调法 |
 |---|---|---|
 | `Mode` | `Frosted` | 磨砂 / 液态。**液态不走高斯模糊**，抓屏后原样直通。 |
 | `CapsuleRadius` | `true` | 液态圆角自动取 `min(宽,高)/2`（ReGlass 的 `cornerRadiusPx`），胶囊形面板/按钮。 |
 | `RefractionThickness` | 0 → 短边一半 | 折射带宽度（像素）。`0` = 按面板尺寸自动：短边的 `DefaultThicknessRatio`（0.5，上限 `DefaultThicknessMax` 200）—— 带盖到中心，整面成透镜。 |
-| `RefractionIndex` | 1.4 | 折射率（ReGlass `defaultRefFactor`）。1 = 不折射；1.4 ≈ 玻璃。 |
-| `RefractionStrength` | 0.08 | ReGlass 的固定常数；位移 ≈ `0.08 × 屏幕高度`（@1080p 边缘最大 ≈ 86px）。 |
+| `RefractionIndex` | 1.5（ReGlass 1.4） | 折射率。1 = 不折射；本库调到 1.5 —— 边缘折得更深、镜面环更锐，体积感更强。 |
+| `RefractionStrength` | 0.12（ReGlass 0.08） | 位移 ≈ `系数 × 屏幕高度`（@1080p 边缘最大 ≈ 126px）。本库调强到 0.12，透镜「浮」得更明显。 |
 | `RefractionDispersion` | 7.0 | 色散强度（ReGlass `defaultRefDispersion`）。**当前只算不画**（见 §3.2 限制）：UV 数学在，但 GPU 因 SrcAlpha 混合做不了通道掩码，只画中性通道。将来接自定义 shader 才有彩边。 |
-| `RimIntensity` | 0.20 | 菲涅尔亮边强度（ReGlass `defaultRefFresnelFactor/100`）。0 = 关。方向无关。 |
+| `RimIntensity` | 0（ReGlass 0.20） | 菲涅尔亮边强度。本库默认 0 = 关（用户要求去反光，液态只留纯折射）。方向无关。 |
+| `ShadowStrength` | 0.35（ReGlass 0.208） | 外阴影强度。本库调强到 0.35 —— 玻璃板「浮」在背景上的体积感更强。0 = 关。 |
 | `ShadowStrength` | 0.208 | 外阴影强度（ReGlass `defaultShadowFactor`）。0 = 关。 |
 | `CornerRadius` | 30 | 磨砂档圆角半径（液态档由 `CapsuleRadius` 接管）。 |
 

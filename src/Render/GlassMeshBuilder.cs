@@ -91,8 +91,9 @@ namespace CuRmlGUI.Render
     /// </summary>
     public static class GlassMeshBuilder
     {
-        /// <summary>边缘 → 厚度处的环数。</summary>
-        public const int RingSteps = 9;
+        /// <summary>边缘 → 厚度处的环数。默认 16：折射带按面板短边一半取值后，位移场在带内变化
+        /// 剧烈，环数太少（9）时内部会出现明显折线/棱角（高强度 + 大厚度下尤其可见）。</summary>
+        public const int RingSteps = 16;
 
         /// <summary>每条直边的分段数。</summary>
         public const int EdgeSegments = 10;

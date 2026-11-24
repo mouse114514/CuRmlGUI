@@ -53,7 +53,7 @@ namespace CuRmlGUI.RenderTest
 
             var mesh = new GlassMesh();
             float thickness = GlassMeshBuilder.ResolveThickness(PWidth, PHeight, 0f);
-            float strength = GlassRefraction.DefaultStrength;      // 0.08，位移在 ReGlassDisplacement 里乘屏幕高
+            float strength = GlassRefraction.DefaultStrength;      // 0.12，位移在 ReGlassDisplacement 里乘屏幕高
             GlassMeshBuilder.BuildLiquid(mesh, PLeft, PTop, PWidth, PHeight, PRadius,
                 thickness, PIndex, W, H, strength: strength);
 

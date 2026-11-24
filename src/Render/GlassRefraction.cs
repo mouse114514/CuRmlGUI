@@ -38,14 +38,23 @@ namespace CuRmlGUI.Render
     /// </summary>
     public static class GlassRefraction
     {
-        /// <summary>ReGlass 的强度基准：位移 ≈ 0.08 × 屏幕高度（像素）。</summary>
-        public const float DefaultStrength = 0.08f;
+        /// <summary>
+        /// 位移强度：位移 ≈ 系数 × 屏幕高度（像素）。
+        /// <para>ReGlass 原版是 <c>0.08</c>；本库调到 <b>0.12</b> —— 用户反馈 0.08 的透镜
+        /// 「不够有体积感」（整块玻璃像一层薄膜，弯折太浅），调强后边缘镜面与内部放大都更明显。</para>
+        /// </summary>
+        public const float DefaultStrength = 0.12f;
 
         // ------------------------------------------------------------------ ReGlass 默认值
         // 全部来自 ReGlassConfig / ReGlassSettingsIO（默认配置，未覆盖），不是随手挑的数。
+        // 注意：DefaultStrength / DefaultIndex / DefaultShadowFactor 是**本库**的出厂默认，
+        // 已按用户观感调过（ReGlass 原值分别是 0.08 / 1.4 / 0.208），不是 ReGlass 原值。
 
-        /// <summary>ReGlass 默认折射率 <c>defaultRefFactor = 1.4</c>。</summary>
-        public const float DefaultIndex = 1.4f;
+        /// <summary>
+        /// 折射率。ReGlass 默认 <c>defaultRefFactor = 1.4</c>；本库调到 <b>1.5</b>
+        /// （边缘折得更深，镜面环更锐，体积感更强）。
+        /// </summary>
+        public const float DefaultIndex = 1.5f;
 
         /// <summary>
         /// ReGlass 默认折射带厚度 <c>defaultRefThickness = 13.15</c>（像素）。
@@ -105,8 +114,11 @@ namespace CuRmlGUI.Render
         /// <summary>ReGlass 默认阴影扩散 <c>defaultShadowExpand = 18.2</c>（像素）。</summary>
         public const float DefaultShadowExpand = 18.2f;
 
-        /// <summary>ReGlass 默认阴影强度 <c>defaultShadowFactor = 0.208</c>。</summary>
-        public const float DefaultShadowFactor = 0.208f;
+        /// <summary>
+        /// 外阴影强度。ReGlass 默认 <c>defaultShadowFactor = 0.208</c>；本库调到 <b>0.35</b>
+        /// （用户反馈阴影太淡，调强后玻璃板「浮」在背景上的体积感更强）。
+        /// </summary>
+        public const float DefaultShadowFactor = 0.35f;
 
         /// <summary>ReGlass 默认阴影 Y 偏移 <c>defaultShadowOffsetY = 2.0</c>（像素，向下）。</summary>
         public const float DefaultShadowOffsetY = 2.0f;
