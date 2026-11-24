@@ -9,6 +9,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 using CuRmlGUI;
+using CuRmlGUI.Render;
 
 namespace CuUiSkin
 {
@@ -80,6 +81,17 @@ namespace CuUiSkin
         /// <summary>诊断开关：镜像整体开/关。用来判断「画面上剩下的东西是不是我画的」。验证完改回 true。</summary>
         private static readonly bool MirrorEnabled = true;
 
+        /// <summary>
+        /// HUD 里接<b>真液态折射层</b>的镜像元素 id（GlassPlate / GlassButton）。
+        /// 这是固定集合：<c>GpuGlassLayer.Attach</c> 一次性登记，几何每帧由
+        /// <c>UpdateGpuGlass → TryGetElementRect</c> 同步。moodles 动态块（运行时重建、
+        /// id 不固定）不在其列，保留 CSS 假玻璃。
+        /// </summary>
+        private static readonly string[] HudGlassIds =
+        {
+            "holdplate", "gunmenu", "craft", "craftback1", "craftback2", "craftback3",
+        };
+
         private float _diag = 1f;
 
         private void Update()
@@ -140,6 +152,16 @@ namespace CuUiSkin
             string rml, css;
             HudDocument.Build(_family, out rml, out css);
             bool ok = _view.LoadDocument(rml, css);
+
+            // HUD 玻璃板（GlassPlate / GlassButton）接**真液态折射层**：当帧抓屏直通、不走模糊。
+            // 固定 id 一次性登记，几何每帧由 UpdateGpuGlass→TryGetElementRect 同步，窗口缩放 /
+            // 运行时移动都自动跟随。圆角贴合 HUD CSS 主圆角（.glass 14px；craft 的 .glassBtn 是
+            // 16px，差 2px 可接受）。moodles 动态块不在此列，保留 CSS 假玻璃。
+            var hudGlass = _view.EnableGpuGlass(HudGlassIds, GlassMode.Liquid);
+            hudGlass.CapsuleRadius = false;
+            hudGlass.CornerRadius = 14;
+            // HUD 常驻、背景在动：每帧抓屏做折射（用户已确认接受此成本）。
+            hudGlass.StaticSource = false;
 
             _loaded = true;
             Log?.LogInfo("[CuRmlGUI] HUD mirror loaded ok=" + ok + " family=" + _family

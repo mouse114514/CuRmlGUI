@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 using CuRmlGUI;
+using CuRmlGUI.Render;
 
 namespace CuUiSkin
 {
@@ -200,13 +201,13 @@ namespace CuUiSkin
             bool ok = _view.LoadDocument(rml, css);
             Log?.LogInfo("[CuRmlGUI] save doc loaded=" + ok + " family=" + _family);
 
-            var glass = _view.EnableGpuGlass(new[] { "save", "cont" });
+            // 液态：两个 256×256 按钮各一块折射网格（当帧抓屏直通，不走模糊）。
+            // 圆角贴合 RML 的 border-radius 28px（.pb 是圆角方，非胶囊），故关掉 CapsuleRadius。
+            var glass = _view.EnableGpuGlass(new[] { "save", "cont" }, GlassMode.Liquid);
+            glass.CapsuleRadius = false;
             glass.CornerRadius = 28;
-            glass.RefractionPixels = 8f;
-            glass.BlurStepPixels = 1.2f;
-            // 这个面板出现时玩家仍然可以移动，背景一直在变：不能冻结磨砂源。
+            // 面板出现时玩家仍然可以移动，背景一直在变：每帧抓屏，不能冻结折射源。
             glass.StaticSource = false;
-            glass.FastMode = true;    // 隔帧模糊 + 直接放大，成本减半
             glass.MarkSourceDirty();
 
             _capSave = _capCont = _capSaveD = _capContD = "";

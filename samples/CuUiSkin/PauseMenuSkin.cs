@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 using CuRmlGUI;
+using CuRmlGUI.Render;
 
 namespace CuUiSkin
 {
@@ -302,13 +303,13 @@ namespace CuUiSkin
             PauseMenuDocument.Build(IconAt(0), IconAt(1), IconAt(2), _family, out rml, out css);
             _view.LoadDocument(rml, css);
 
-            // 磨砂：面板 + 三个按钮各自一块圆角玻璃网格（蒙版），形状跟着元素盒走。
-            // 高斯只算一次（见 GpuGlassLayer.Blur：世界不变就不重算），每帧只重画网格。
-            var glass = _view.EnableGpuGlass(new[] { "panel", "left", "middle", "right" });
-            glass.CornerRadius = 300;
-            glass.RefractionPixels = 10f;
-            glass.BlurStepPixels = 1.4f;
-            // 暂停期间世界完全静止：显式开启「静止源」优化，高斯只算一次。
+            // 液态：面板 + 三个按钮各自一块**胶囊形折射网格**（蒙版），形状跟着元素盒走。
+            // 折射源 = 当帧抓屏直通（见 GpuGlassLayer.Capture：液态不走模糊，Blit 到玻璃纹理）。
+            // 圆角由 CapsuleRadius 自动取 min(宽,高)/2（面板 300、按钮 60），与 RML 的 border-radius 一致。
+            // 其余参数走 ReGlass 默认（厚度 13.15px / 折射率 1.4 / 菲涅尔 0.20 / 外阴影 0.208）。
+            var glass = _view.EnableGpuGlass(new[] { "panel", "left", "middle", "right" },
+                GlassMode.Liquid);
+            // 暂停期间世界完全静止：显式开启「静止源」优化，折射只抓一次屏（之后每帧复用）。
             glass.StaticSource = true;
             glass.MarkSourceDirty();
 
