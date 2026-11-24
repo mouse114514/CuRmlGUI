@@ -357,7 +357,7 @@ namespace CuRmlGUI.Render
         /// 色散的<b>UV 倍率</b>：ReGlass 对每个通道做
         /// <c>refrOffset * (1.0 - (N - 1.0) * refDisp)</c>，其中
         /// <c>NR=0.985 / NG=1.000 / NB=1.015</c>。默认 <c>refDisp=7</c> 时
-        /// R 的倍率是 1.035、B 的是 0.946 —— 红比绿往外推一点、蓝比绿往里收一点，
+        /// R 的倍率是 1.105、B 的是 0.895 —— 红比绿往外推一点、蓝比绿往里收一点，
         /// 于是边缘出现一圈彩边。
         /// </summary>
         public static float DispersionScale(float refIndex, float dispersion)

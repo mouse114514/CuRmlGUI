@@ -188,7 +188,9 @@ namespace CuRmlGUI.Render
                     float ru = (px + ox * sr) / screenWidth, rv = (py + oy * sr) / screenHeight;
                     float bu = (px + ox * sb) / screenWidth, bv = (py + oy * sb) / screenHeight;
 
-                    // 折射层本身是全不透明的：强度交给材质色（每趟 1/3 + 通道选择）。
+                    // 折射层本身是全不透明的：材质色控制整体强度（目前只画中性通道，_Color=(1,1,1,pa)）。
+                    // 三套 UV（Uvs / RedUvs / BlueUvs）都算出来：R/B 是 ReGlass 的色散数学，
+                    // 供离线回归验证；但 GPU 侧因 SrcAlpha 混合做不了通道掩码，只画 Uvs（中性）。
                     mesh.AddVertex(px, py, u, v, ru, rv, bu, bv, 255);
                 }
             }

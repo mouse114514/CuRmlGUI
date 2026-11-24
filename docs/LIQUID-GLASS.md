@@ -111,10 +111,16 @@ outColor = mix(outColor, vec4(fresTint,1.0), fresnelFactor * refFresFac * 0.7 * 
 
 只要网格够细，顶点 UV 的线性插值就等价于逐像素位移。
 
-色散（R/G/B 三通道位移差）也一样：因为 `UI/Default` 只认一组顶点 UV，我们给同一个网格
-**烘三组 UV**（中性/绿 = `Uvs`，红 = `RedUvs`，蓝 = `BlueUvs`），画三趟，每趟用材质 `_Color`
-只挑一个颜色通道（`(1,0,0)` / `(0,1,0)` / `(0,0,1)`）—— 三趟都是不透明的直通混合，
-加起来就是「R/G/B 各采各的位置」的透镜。
+色散（R/G/B 三通道位移差）在「零自定义 shader」下**做不到**：内置 `UI/Default` 是
+`SrcAlpha/OneMinusSrcAlpha` 直通混合，按**整个 RGB** 加权，不是按通道掩码。给同一网格烘三组 UV
+（中性/绿 = `Uvs`，红 = `RedUvs`，蓝 = `BlueUvs`）再画三趟、每趟用 `_Color` 挑一个通道，
+会在 `alpha=1` 时把整块像素**完整替换**成该通道的采样 —— 后一趟覆盖前一趟，末趟（蓝）胜出，
+整块面板变成纯蓝。所以要真正的色散需要自定义 shader 三次采样（ReGlass 原版
+`liquid_glass_gui.fsh` 的做法）。
+
+**当前实现**：液态档只画**中性（绿）通道** `Uvs` 的全彩折射 —— 折射透镜正确、背景细节弯折保留，
+但没有彩边。三组 UV 仍全部计算（`GlassMeshBuilder.BuildLiquid`），供离线回归验证 ReGlass 的
+色散数学（`R=1.105 / G=1.0 / B=0.895`），也为将来接自定义 shader 预留。
 
 ### 3.3 网格形状：为什么是「环形带」
 
@@ -138,7 +144,7 @@ outColor = mix(outColor, vec4(fresTint,1.0), fresnelFactor * refFresFac * 0.7 * 
 | `RefractionThickness` | 0 → 13.15px | 折射带宽度（像素）。`0` = ReGlass 默认 `defaultRefThickness = 13.15`。 |
 | `RefractionIndex` | 1.4 | 折射率（ReGlass `defaultRefFactor`）。1 = 不折射；1.4 ≈ 玻璃。 |
 | `RefractionStrength` | 0.08 | ReGlass 的固定常数；位移 ≈ `0.08 × 屏幕高度`（@1080p 边缘最大 ≈ 86px）。 |
-| `RefractionDispersion` | 7.0 | 色散强度（ReGlass `defaultRefDispersion`）。0 = 关（三通道同坐标）。 |
+| `RefractionDispersion` | 7.0 | 色散强度（ReGlass `defaultRefDispersion`）。**当前只算不画**（见 §3.2 限制）：UV 数学在，但 GPU 因 SrcAlpha 混合做不了通道掩码，只画中性通道。将来接自定义 shader 才有彩边。 |
 | `RimIntensity` | 0.20 | 菲涅尔亮边强度（ReGlass `defaultRefFresnelFactor/100`）。0 = 关。方向无关。 |
 | `ShadowStrength` | 0.208 | 外阴影强度（ReGlass `defaultShadowFactor`）。0 = 关。 |
 | `CornerRadius` | 30 | 磨砂档圆角半径（液态档由 `CapsuleRadius` 接管）。 |

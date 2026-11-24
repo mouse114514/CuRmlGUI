@@ -241,8 +241,12 @@ off      = −n · edge · 0.08 · (screenH/screenW, 1) · screenHeight   // n =
 
 Note the offset is **anisotropic** (`screenH/screenW` on X) and measured in **glass
 units** (normalised by screen height), then multiplied back to pixels by
-`screenHeight`. R/G/B each sample at a slightly different offset
-(`NR=0.985 / NG=1.000 / NB=1.015`), producing the chromatic fringing at the rim.
+`screenHeight`. R/G/B each *would* sample at a slightly different offset
+(`NR=0.985 / NG=1.000 / NB=1.015`) for the chromatic fringe; the three UV sets are
+computed and validated offline, but the GPU draws only the **neutral (G)** one —
+the built-in `UI/Default` `SrcAlpha` blend weights the whole RGB, so three
+channel-selected passes would overwrite each other (last = blue), not mask per
+channel. Real chromatic dispersion would need a 3-sample custom shader.
 
 The offsets are baked into vertex UVs on the CPU and sampled with the built-in
 `UI/Default` shader — still **no custom shader** (the release ships only a DLL, with

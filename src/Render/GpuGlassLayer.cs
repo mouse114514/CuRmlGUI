@@ -24,6 +24,12 @@ namespace CuRmlGUI.Render
     /// 因此背景细节完整保留、只是被弯折 —— 看上去是「透明的厚玻璃」而不是「糊掉的毛玻璃」。
     /// 代价：网格必须在矩形变化时重建（磨砂只需要 1 圈顶点，液态需要 ~800 个）。</para>
     ///
+    /// <para><b>关于色散（彩边）。</b>ReGlass 的 R/G/B 三通道各采一次样，边缘会有一圈彩边。
+    /// 但「零自定义 shader + 内置 UI/Default（<c>SrcAlpha</c> 混合）」做不到按通道掩码合成：
+    /// <c>SrcAlpha</c> 是整块 RGB 加权，分三趟会互相覆盖（末趟胜出 → 整块纯蓝）。
+    /// 所以液态档目前<b>只画中性（绿）通道</b>的全彩折射 —— 透镜正确，但没有彩边。
+    /// 要真正的色散需要自定义 shader（ReGlass 原版 <c>liquid_glass_gui.fsh</c> 三次采样）。</para>
+    ///
     /// <para>绘制永远发生在抓屏之后、UI 纹理之前 —— 所以玻璃不会被自己抓进去（无反馈）。</para>
     ///
     /// 注意：一个屏幕建议只让一个视图启用；每个实例会占用数张全屏 RT。
@@ -35,8 +41,8 @@ namespace CuRmlGUI.Render
             public string Id;
             /// <summary>磨砂档的圆角网格。</summary>
             public Mesh Mesh;
-            /// <summary>液态档色散三趟的网格（共享几何与索引，只有 UV 通道不同）。</summary>
-            public Mesh MeshR, MeshG, MeshB;
+            /// <summary>液态档的折射网格（中性/绿通道 UV —— 单趟全彩采样，画出折射透镜）。</summary>
+            public Mesh MeshG;
             /// <summary>液态档的菲涅尔高光边（纯白叠光）。</summary>
             public Mesh RimMesh;
             /// <summary>液态档的外阴影（黑色叠暗）。</summary>
@@ -245,9 +251,7 @@ namespace CuRmlGUI.Render
                     {
                         Id = id,
                         Mesh = NewMesh(),
-                        MeshR = NewMesh(),
                         MeshG = NewMesh(),
-                        MeshB = NewMesh(),
                         RimMesh = NewMesh(),
                         ShadowMesh = NewMesh(),
                     });
@@ -295,9 +299,7 @@ namespace CuRmlGUI.Render
             foreach (var p in _panels)
             {
                 if (p.Mesh != null) UnityEngine.Object.Destroy(p.Mesh);
-                if (p.MeshR != null) UnityEngine.Object.Destroy(p.MeshR);
                 if (p.MeshG != null) UnityEngine.Object.Destroy(p.MeshG);
-                if (p.MeshB != null) UnityEngine.Object.Destroy(p.MeshB);
                 if (p.RimMesh != null) UnityEngine.Object.Destroy(p.RimMesh);
                 if (p.ShadowMesh != null) UnityEngine.Object.Destroy(p.ShadowMesh);
             }
@@ -406,10 +408,12 @@ namespace CuRmlGUI.Render
                         radius, thickness, index, sw, sh,
                         dispersion: disp, fresnelFactor: rim, strength: strength);
 
-                    // 三趟色散：G（中性，Uvs）/ R（RedUvs）/ B（BlueUvs）。共享几何与索引。
+                    // 折射网格：只画中性（绿）通道的全彩采样 —— 这就是折射透镜本身。
+                    // 色散（R/B 用不同 UV 各采一次）在「零自定义 shader + SrcAlpha 混合」下做不到：
+                    // SrcAlpha 混合是按整个 RGB 加权，不是按通道掩码，三趟会互相覆盖（末趟=蓝）→ 整块纯蓝。
+                    // 要真正的三通道色散，需要自定义 shader 三次采样（ReGlass 原版做法）。
+                    // GlassMeshBuilder 仍计算 R/B 两套 UV（供离线回归验证 ReGlass 色散数学），但这里不画。
                     ApplyMesh(p.MeshG, _scratch, _scratch.Uvs);
-                    ApplyMesh(p.MeshR, _scratch, _scratch.RedUvs);
-                    ApplyMesh(p.MeshB, _scratch, _scratch.BlueUvs);
 
                     GlassMeshBuilder.BuildRim(_scratch, rect.x, rect.y, rect.width, rect.height,
                         radius, rim, sw, sh);
@@ -423,9 +427,7 @@ namespace CuRmlGUI.Render
                 else
                 {
                     BuildRoundedMesh(p.Mesh, rect, radius, refraction);
-                    p.MeshR.Clear();
                     p.MeshG.Clear();
-                    p.MeshB.Clear();
                     p.RimMesh.Clear();
                     p.ShadowMesh.Clear();
                 }
@@ -616,7 +618,10 @@ namespace CuRmlGUI.Render
                 }
                 else
                 {
-                    // 液态档：先外阴影（黑色叠暗）→ 色散三趟（R/G/B 各一次采样）→ 菲涅尔高光边。
+                    // 液态档：外阴影（黑色叠暗）→ 单趟中性折射（全彩采样，画透镜）→ 菲涅尔高光边。
+                    // 色散是 ReGlass 的功能，但三通道色散需要自定义 shader 三次采样 ——
+                    // 内置 UI/Default 的 SrcAlpha 混合按整个 RGB 加权，三趟会互相覆盖成纯蓝，
+                    // 所以这里只画中性通道（折射正确，边缘没有彩边）。
                     float pa = Mathf.Clamp01(PresentAlpha);
 
                     if (p_anyShadow())
@@ -628,23 +633,11 @@ namespace CuRmlGUI.Render
                                 Graphics.DrawMeshNow(p.ShadowMesh, Matrix4x4.identity);
                     }
 
-                    // 三趟色散：同一份几何，只有 UV（本通道位移）与 _Color（本通道选择）不同。
-                    // UI/Default 是 SrcAlpha/OneMinusSrcAlpha 直通混合，alpha=1 时每趟把背景
-                    // 完整替换成本通道的采样 —— 三趟加起来就是「R/G/B 各采各的位置」的透镜。
-                    _material.SetColor("_Color", new Color(1f, 0f, 0f, pa));
-                    _material.SetPass(0);
-                    foreach (var p in _panels)
-                        if (p.Built) Graphics.DrawMeshNow(p.MeshR, Matrix4x4.identity);
-
-                    _material.SetColor("_Color", new Color(0f, 1f, 0f, pa));
+                    // 中性（绿）通道全彩：每像素把背景替换成「折射后的采样点」，alpha=1 时整块透镜替换。
+                    _material.SetColor("_Color", new Color(1f, 1f, 1f, pa));
                     _material.SetPass(0);
                     foreach (var p in _panels)
                         if (p.Built) Graphics.DrawMeshNow(p.MeshG, Matrix4x4.identity);
-
-                    _material.SetColor("_Color", new Color(0f, 0f, 1f, pa));
-                    _material.SetPass(0);
-                    foreach (var p in _panels)
-                        if (p.Built) Graphics.DrawMeshNow(p.MeshB, Matrix4x4.identity);
 
                     if (p_anyRim())
                     {

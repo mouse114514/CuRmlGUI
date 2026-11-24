@@ -50,9 +50,10 @@ not suitable for production use.
   one-eighth resolution. `GlassMode.Liquid` skips the blur entirely and follows
   ReGlass's shader: a glass-unit rounded-rect SDF plus Snell's law bakes a
   per-vertex refraction offset (anisotropic, ×screen-height) so the backdrop is
-  lensed at the edges; R/G/B sample at slightly different offsets (chromatic
-  dispersion) and the panel is a capsule. No CPU readback and no custom shader
-  either way.
+  lensed at the edges; the panel is a capsule. No CPU readback and no custom
+  shader either way. (Chromatic dispersion — R/G/B sampling at slightly different
+  offsets — needs a 3-sample shader, which the stock `UI/Default` SrcAlpha blend
+  can't do, so the current liquid mode renders the neutral refraction only.)
 - **On-demand rendering.** The document is re-rendered and uploaded only when
   input, document changes or animations require it. `MaxRenderFps` bounds the
   redraw rate.

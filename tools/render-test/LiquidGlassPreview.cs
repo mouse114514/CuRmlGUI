@@ -15,8 +15,8 @@ namespace CuRmlGUI.RenderTest
     /// 网格/道路线穿过面板边缘会被「kink」一下（折射带内最大 ~56px 位移），
     /// 棋盘格在边缘被挤压拉伸 —— 这就是 ReGlass 式厚玻璃透镜。</para>
     ///
-    /// <para>合成顺序与 <c>GpuGlassLayer.Draw</c> 完全一致：外阴影 → R/G/B 三趟色散
-    /// （<c>UI/Default</c> 直通混合，每趟挑一个通道）→ 菲涅尔亮边。用的是
+    /// <para>合成顺序与 <c>GpuGlassLayer.Draw</c> 完全一致：外阴影 → 单趟中性通道折射
+    /// （<c>UI/Default</c> 直通混合，全彩采样）→ 菲涅尔亮边。用的是
     /// <see cref="GlassMeshBuilder"/> 生成的<b>同一份网格</b>（游戏里也是它），
     /// 所以这张预览就是游戏里画出来的东西。</para>
     ///
@@ -57,13 +57,13 @@ namespace CuRmlGUI.RenderTest
                 GlassRefraction.DefaultShadowExpand, shadow, GlassRefraction.DefaultShadowOffsetY, W, H);
             Rasterize(shadowMesh, shadowMesh.Uvs, scene, Pass.Darken, composite);
 
-            // 2) 色散三趟：R（RedUvs）/ G（Uvs）/ B（BlueUvs），每趟把本通道采成 scene 的采样值。
+            // 2) 折射：单趟中性（绿）通道全彩采样 —— 与 GpuGlassLayer.Draw 的实际合成完全一致。
+            //    色散（R/B 各采一次）需要自定义 shader 三次采样，内置 UI/Default 的 SrcAlpha
+            //    混合做不到通道掩码，三趟会互相覆盖成纯蓝；所以这里也只画中性通道。
             var mesh = new GlassMesh();
             GlassMeshBuilder.BuildLiquid(mesh, PLeft, PTop, PWidth, PHeight, PRadius,
                 thickness, index, W, H, dispersion: disp, fresnelFactor: rim, strength: strength);
-            Rasterize(mesh, mesh.RedUvs, scene, Pass.R, composite);
-            Rasterize(mesh, mesh.Uvs, scene, Pass.G, composite);
-            Rasterize(mesh, mesh.BlueUvs, scene, Pass.B, composite);
+            Rasterize(mesh, mesh.Uvs, scene, Pass.Full, composite);
 
             // 3) 菲涅尔亮边（白色叠光，方向无关）。
             var rimMesh = new GlassMesh();
@@ -210,12 +210,12 @@ namespace CuRmlGUI.RenderTest
 
         // ---------------------------------------------------------------- 软件光栅化
 
-        private enum Pass { R, G, B, Darken, Brighten }
+        private enum Pass { R, G, B, Full, Darken, Brighten }
 
         /// <summary>
         /// 逐三角形重心插值 UV（与 GPU 线性插值一致）→ 采样 <paramref name="src"/> 并写入 dst。
-        /// <paramref name="pass"/> 决定合成：R/G/B 为色散三趟（每趟挑一个通道），
-        /// Darken 为外阴影（叠暗），Brighten 为菲涅尔亮边（叠光）。
+        /// <paramref name="pass"/> 决定合成：Full 为中性通道全彩 SrcAlpha 混合（与 GPU 单趟一致），
+        /// R/G/B 为旧色散三趟（每趟挑一个通道），Darken 为外阴影（叠暗），Brighten 为菲涅尔亮边（叠光）。
         /// </summary>
         private static void Rasterize(GlassMesh mesh, List<float> uvs, byte[] src, Pass pass, byte[] dst)
         {
@@ -276,6 +276,12 @@ namespace CuRmlGUI.RenderTest
                             case Pass.B:
                                 Bilinear(src, w, h, (float)(u * w), (float)(v * h), out _, out _, out byte bb);
                                 dst[di + 2] = (byte)Math.Round(dst[di + 2] * (1 - a) + bb * a);
+                                break;
+                            case Pass.Full:     // 中性通道全彩 SrcAlpha 混合（与 GPU 单趟一致）
+                                Bilinear(src, w, h, (float)(u * w), (float)(v * h), out byte fr, out byte fg, out byte fb);
+                                dst[di] = (byte)Math.Round(dst[di] * (1 - a) + fr * a);
+                                dst[di + 1] = (byte)Math.Round(dst[di + 1] * (1 - a) + fg * a);
+                                dst[di + 2] = (byte)Math.Round(dst[di + 2] * (1 - a) + fb * a);
                                 break;
                             case Pass.Darken:   // 黑纹理叠暗：dst *= (1-a)
                                 dst[di] = (byte)Math.Round(dst[di] * (1 - a));
