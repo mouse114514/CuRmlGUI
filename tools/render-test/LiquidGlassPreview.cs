@@ -41,10 +41,10 @@ namespace CuRmlGUI.RenderTest
 
             byte[] composite = (byte[])scene.Clone();
 
-            // ReGlass 默认参数（与游戏里 GpuGlassLayer 的默认值一致）。
-            // 唯一例外：厚度从 13.15 提到 40px —— 默认 13.15 的折射带太窄，预览里看着像
-            // 一条细缝；40px 才能清楚看出「厚玻璃透镜」的弯折。公式/色散/菲涅尔/阴影不变。
-            float thickness = 40f;
+            // 与游戏一致：厚度 = 0 表示「按面板尺寸自动」（短边的一半，见 ResolveThickness）。
+            // 面板 560×320 → 160px 折射带，盖到面板中心 —— 整个面都是透镜，像一整块玻璃砖
+            // （参考老版 ReGlass：带内才有扭曲，带窄了内部就是一块平玻璃）。
+            float thickness = 0f;
             float index = GlassRefraction.DefaultIndex;
             float strength = GlassRefraction.DefaultStrength;
             float disp = GlassRefraction.DefaultDispersion;
@@ -73,6 +73,62 @@ namespace CuRmlGUI.RenderTest
             SavePng(composite, "liquid-glass-preview.png");
 
             Console.WriteLine("  liquid glass preview written (scene + composite)");
+            return 0;
+        }
+
+        /// <summary>
+        /// <b>折射带参数扫描</b>：同一背景、同一面板尺寸（480×420，与
+        /// <c>samples/CuGlassProbe</c> 里那块卡片一致），只改「折射带厚度」与「位移强度」，
+        /// 每个组合输出一张 PNG（<c>lg-tune-t{厚度}-s{强度×100}.png</c>），供肉眼选型。
+        ///
+        /// <para>游戏里默认厚度 13.15px 太窄 —— 只有紧贴边框的一两像素在弯折，
+        /// 看起来像「一条细缝」。这里就是要把这个数定到一个「看得出是厚玻璃透镜」的值。</para>
+        /// </summary>
+        public static int RunTune()
+        {
+            Console.WriteLine("\n=== LiquidGlassPreview / 折射带参数扫描 ===");
+
+            const float left = 400f, top = 150f, width = 480f, height = 420f, radius = 18f;
+
+            float index = GlassRefraction.DefaultIndex;
+            float disp = GlassRefraction.DefaultDispersion;
+            float rim = GlassRefraction.DefaultFresnelFactor;
+            float shadow = GlassRefraction.DefaultShadowFactor;
+
+            byte[] scene = MakeScene(W, H);
+            SavePng(scene, "lg-tune-scene.png");
+
+            float[] thicknesses = { 84f, 110f, 147f, 168f, 210f };
+            float[] strengths = { 0.08f, 0.12f };
+
+            foreach (float thickness in thicknesses)
+            {
+                foreach (float strength in strengths)
+                {
+                    byte[] composite = (byte[])scene.Clone();
+
+                    var shadowMesh = new GlassMesh();
+                    GlassMeshBuilder.BuildShadow(shadowMesh, left, top, width, height, radius,
+                        GlassRefraction.DefaultShadowExpand, shadow,
+                        GlassRefraction.DefaultShadowOffsetY, W, H);
+                    Rasterize(shadowMesh, shadowMesh.Uvs, scene, Pass.Darken, composite);
+
+                    var mesh = new GlassMesh();
+                    GlassMeshBuilder.BuildLiquid(mesh, left, top, width, height, radius,
+                        thickness, index, W, H, dispersion: disp,
+                        fresnelFactor: rim, strength: strength);
+                    Rasterize(mesh, mesh.Uvs, scene, Pass.Full, composite);
+
+                    var rimMesh = new GlassMesh();
+                    GlassMeshBuilder.BuildRim(rimMesh, left, top, width, height, radius, rim, W, H);
+                    Rasterize(rimMesh, rimMesh.Uvs, scene, Pass.Brighten, composite);
+
+                    SavePng(composite, "lg-tune-t" + (int)thickness
+                        + "-s" + (int)Math.Round(strength * 100f) + ".png");
+                }
+            }
+
+            Console.WriteLine("  tune matrix written: thickness {26,40,60,84,110} x strength {8,12}");
             return 0;
         }
 

@@ -268,7 +268,7 @@ needs a 3-sample custom shader. A **Fresnel highlight band** (direction-independ
 so the rim glows all around) is drawn on top, and an outer **shadow ring** is drawn
 first. The panel radius defaults to a **capsule**
 (`min(宽,高)/2`, ReGlass's `cornerRadiusPx`). Defaults are ReGlass's
-(`thickness 13.15px`, `ior 1.4`, `strength 0.08`, `dispersion 7.0`,
+(`thickness auto = half the short side`, `ior 1.4`, `strength 0.08`, `dispersion 7.0`,
 `fresnel 0.20`, `shadow 0.208`). The derivation, the item-by-item comparison with
 ReGlass and what this library leaves out are in
 [LIQUID-GLASS.md](LIQUID-GLASS.md).

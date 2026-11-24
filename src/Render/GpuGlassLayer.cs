@@ -121,7 +121,9 @@ namespace CuRmlGUI.Render
 
         /// <summary>
         /// 液态档的「玻璃厚度」= 折射影响带宽度（屏幕像素，从边缘往内算）。
-        /// <b>0 = 用 ReGlass 的默认值</b> <see cref="GlassRefraction.DefaultThickness"/>（13.15px）。
+        /// <b>0 = 按面板尺寸自动</b>：短边的 <see cref="GlassRefraction.DefaultThicknessRatio"/>（0.5，
+        /// 上限 <see cref="GlassRefraction.DefaultThicknessMax"/>）—— 折射带盖到面板中心，
+        /// 整个面都成透镜。
         /// 越厚，折射带越宽、透镜感越像一整块厚玻璃；越薄越像薄片玻璃（只有边缘一圈畸变）。
         /// </summary>
         public float RefractionThickness { get; set; }

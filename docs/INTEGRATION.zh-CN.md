@@ -148,7 +148,7 @@ glass.RefractionPixels = 5f;   // 边框 UV 外偏移（轻微边缘折射）
 
 // 液态：圆角 + 真实折射，零模糊
 var lens = view.EnableGpuGlass(new[] { "card-weather" }, GlassMode.Liquid);
-lens.RefractionThickness = 0f;    // 折射带宽度；0 = 自动（短边 35%，夹在 8~160px）
+lens.RefractionThickness = 0f;    // 折射带宽度；0 = 自动（面板短边的一半，夹在 8~200px）
 lens.RefractionIndex     = 1.5f;  // 折射率；1 = 不折射
 lens.RefractionStrength  = 0.08f; // 位移 = 系数 × 屏幕高
 lens.RimIntensity        = 0.85f; // 菲涅尔高光边强度（光从上方偏左来）

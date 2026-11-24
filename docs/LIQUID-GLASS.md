@@ -65,7 +65,11 @@ outColor = mix(outColor, vec4(fresTint,1.0), fresnelFactor * refFresFac * 0.7 * 
 要点：
 
 1. **位移量随深度平方收敛**：`xR²` → `asin` 让位移在紧贴边缘的 ~20% 厚度带里急剧变化，
-   再往里迅速趋近 0。所以「强畸变」只出现在边缘一圈，中间必须是干净的平玻璃。
+   再往里迅速趋近 0。所以「强畸变」出现在边缘，越往中心越平。
+   **要让整块面板都成透镜，折射带必须够宽**：库默认取短边的一半（`DefaultThicknessRatio = 0.5`），
+   带刚好盖到中心 —— 于是边缘是强压缩镜面，内部是缓和放大，最中心一点才完全平。
+   老版 ReGlass 的 `defaultRefThickness = 20` 在它几十像素高的按钮上就是这个比例，
+   所以看起来整块按钮都在扭曲。
 2. **方向朝内**（`-normal`）：边缘显示的是**玻璃内侧折出来的背景**，视觉上就是
    「瓶底那圈把远处景物压扁的环」。
 3. **强度按屏幕高度缩放**（`0.08 * inSize.y`，@1080p ≈ 86px），所以不同分辨率观感一致。
@@ -131,6 +135,9 @@ outColor = mix(outColor, vec4(fresTint,1.0), fresnelFactor * refFresFac * 0.7 * 
 - 边缘带：9 环 × 88 点的四边形带，环间距用 `(i/(R-1))²` **往边缘加密**
   （掠射极限附近函数变化最剧烈）。
 
+`thickness` 的自动值取短边一半（`DefaultThicknessRatio = 0.5`），带刚好盖到面板中心：
+于是整块面板都在带内、整个面都成透镜，只有最中心一点是恒等映射。
+
 结果：1197×973 的面板也只要 ~800 个顶点，而「为了边缘够细的均匀网格」要几万个。
 而且顶点数**与面板大小无关**，只在矩形/参数变化时重建（不是每帧）。
 
@@ -142,7 +149,7 @@ outColor = mix(outColor, vec4(fresTint,1.0), fresnelFactor * refFresFac * 0.7 * 
 |---|---|---|
 | `Mode` | `Frosted` | 磨砂 / 液态。**液态不走高斯模糊**，抓屏后原样直通。 |
 | `CapsuleRadius` | `true` | 液态圆角自动取 `min(宽,高)/2`（ReGlass 的 `cornerRadiusPx`），胶囊形面板/按钮。 |
-| `RefractionThickness` | 0 → 13.15px | 折射带宽度（像素）。`0` = ReGlass 默认 `defaultRefThickness = 13.15`。 |
+| `RefractionThickness` | 0 → 短边一半 | 折射带宽度（像素）。`0` = 按面板尺寸自动：短边的 `DefaultThicknessRatio`（0.5，上限 `DefaultThicknessMax` 200）—— 带盖到中心，整面成透镜。 |
 | `RefractionIndex` | 1.4 | 折射率（ReGlass `defaultRefFactor`）。1 = 不折射；1.4 ≈ 玻璃。 |
 | `RefractionStrength` | 0.08 | ReGlass 的固定常数；位移 ≈ `0.08 × 屏幕高度`（@1080p 边缘最大 ≈ 86px）。 |
 | `RefractionDispersion` | 7.0 | 色散强度（ReGlass `defaultRefDispersion`）。**当前只算不画**（见 §3.2 限制）：UV 数学在，但 GPU 因 SrcAlpha 混合做不了通道掩码，只画中性通道。将来接自定义 shader 才有彩边。 |

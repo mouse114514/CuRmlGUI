@@ -47,8 +47,33 @@ namespace CuRmlGUI.Render
         /// <summary>ReGlass 默认折射率 <c>defaultRefFactor = 1.4</c>。</summary>
         public const float DefaultIndex = 1.4f;
 
-        /// <summary>ReGlass 默认折射带厚度 <c>defaultRefThickness = 13.15</c>（像素）。</summary>
+        /// <summary>
+        /// ReGlass 默认折射带厚度 <c>defaultRefThickness = 13.15</c>（像素）。
+        ///
+        /// <para><b>库默认不再用它</b>：13.15px 是固定像素值，在 1080p 的大面板上只够弯折
+        /// 紧贴边框的一两像素，看起来像「一条细缝」，几乎看不出折射。现在默认走
+        /// <see cref="DefaultThicknessRatio"/>（按面板短边缩放）。这个常量保留作为
+        /// 出处记录与显式指定固定厚度时的参考值。</para>
+        /// </summary>
         public const float DefaultThickness = 13.15f;
+
+        /// <summary>
+        /// 折射带厚度占<b>面板短边</b>的比例（库默认 0.5 = 一半）。
+        ///
+        /// <para>为什么是 0.5：ReGlass 的位移场<b>只在离边缘 <c>refThickness</c> 以内非零</b>
+        /// （shader 里 <c>nmerged &gt;= refThickness</c> 直接归零），所以「面板内部也有扭曲」
+        /// 只有一个来源 —— 折射带足够宽，宽到覆盖整个面板。老版 ReGlass（1.1.0）
+        /// <c>defaultRefThickness = 20</c>，而它的按钮只有几十像素高，于是整块按钮都在带内，
+        /// 看起来像一整块玻璃砖（内圈是压缩镜面、中心才勉强平）。
+        /// 库默认取短边的一半 = 带刚好盖到面板中心，面板整个面都是透镜。</para>
+        /// </summary>
+        public const float DefaultThicknessRatio = 0.5f;
+
+        /// <summary>
+        /// 比例换算出的厚度上限（像素）。大面板（暂停菜单 600×600 之类）不至于把带拉得过宽，
+        /// 但 200px 已经足够让 1080p 下的常见面板整面成透镜。
+        /// </summary>
+        public const float DefaultThicknessMax = 200f;
 
         /// <summary>ReGlass 默认色散强度 <c>defaultRefDispersion = 7.0</c>。</summary>
         public const float DefaultDispersion = 7.0f;

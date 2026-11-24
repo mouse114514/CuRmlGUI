@@ -168,7 +168,7 @@ var glass = view.EnableGpuGlass(new[] { "panel" }, GlassMode.Liquid);
 // 液态档默认全部按 ReGlass 默认值（不设也行）：胶囊圆角 + 菲涅尔亮边 + 外阴影。
 // 注意：色散（R/G/B 各采一次）在「零自定义 shader」下做不到 —— 内置 UI/Default 的
 // SrcAlpha 混合按整块 RGB 加权，三趟会互相覆盖成纯蓝。当前只画中性通道（折射正确，无彩边）。
-glass.RefractionThickness   = 0f;   // 0 = ReGlass 默认 13.15px（折射带宽度）
+glass.RefractionThickness   = 0f;   // 0 = 自动（面板短边的一半，见下）—— 折射带盖到面板中心
 glass.RefractionIndex       = 1.4f; // 折射率（ReGlass defaultRefFactor）
 glass.RefractionStrength    = 0.08f;// 位移 ≈ 0.08 × 屏幕高度（ReGlass 固定常数）
 glass.RefractionDispersion  = 7.0f; // 色散强度（UV 数学仍在，GPU 当前不画彩边）

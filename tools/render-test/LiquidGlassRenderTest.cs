@@ -37,7 +37,8 @@ namespace CuRmlGUI.RenderTest
         private const int H = 360;
 
         // 被测面板：放在画面中间。液态档圆角 = 胶囊形 = min(宽,高)/2 = 70（ReGlass 的
-        // cornerRadiusPx = 0.5*min(w,h)）；厚度默认 13.15px（ReGlass defaultRefThickness）；
+        // cornerRadiusPx = 0.5*min(w,h)）；厚度用库默认的「自动」= 短边一半 = 69px
+        // （ResolveThickness 的 requested=0 分支，夹到 min/2-1）—— 带盖到中心，整面成透镜；
         // 折射率 1.4（ReGlass defaultRefFactor）。
         private const float PLeft = 170f, PTop = 110f, PWidth = 300f, PHeight = 140f;
         private const float PRadius = 70f;
@@ -98,7 +99,9 @@ namespace CuRmlGUI.RenderTest
             failures += Near(cx, cy, cx, cy, glassB, 1.5f, "中心：B 通道 = 自身");
 
             // 离边缘超过厚度（但不在正中）的位置也必须恒等：平玻璃区域要干净。
-            failures += Near(PLeft + 60f, cy, PLeft + 60f, cy,
+            // 自动厚度 = 短边一半 69px，而胶囊中心线上的深度恒为半高 70px ≥ 厚度，
+            // 所以取直边段（x = PLeft+100）探测 —— 它的最近边界是上下边，深度 70 > 69。
+            failures += Near(PLeft + 100f, cy, PLeft + 100f, cy,
                              glassG, 1.5f, "厚度之外：采样点 = 自身（无折射）");
 
             // —— 4) 四边：朝内偏移，且量与解析场一致（G/中性通道）——
@@ -122,13 +125,14 @@ namespace CuRmlGUI.RenderTest
                 $"色散(网格UV)：上边缘顶点 源y R({topRv * H:0.0}) > G({topV * H:0.0}) > B({topBv * H:0.0})");
 
             // (b) 渲染版：R 通道确实比 G 更往内偏（渲染出的图里能看见红往外推）。
-            //     G 与 B 在 8-bit 编码下可能同值（差 < 1px），所以只断言 R 明显分离 + B 不反超。
-            float ey = PTop + depth;
-            float syR = ReadY(glassR, (int)cx, (int)ey);
-            float syG = ReadY(glassG, (int)cx, (int)ey);
-            float syB = ReadY(glassB, (int)cx, (int)ey);
-            failures += Check(syR > syG + 0.2f, $"色散(渲染)：上边缘源 y R({syR:0.0}) > G({syG:0.0})");
-            failures += Check(syG >= syB - 0.5f, $"色散(渲染)：B 不反超 G（G {syG:0.0} vs B {syB:0.0}）");
+            //     注意 8-bit 编码一步 ≈ 2.8px（719/255），而 R−G 在这里只有 1~2px，
+            //     单点比较会被量化整个吃掉（曾出现 R、G 解到同一个字节）。所以沿垂直方向
+            //     取一段（2..10px 深度）求均值：量化是斜坡上的均匀舍入，均值仍能还原真实差值。
+            float syR = MeanSourceY(glassR, (int)cx, (int)PTop + 2, (int)PTop + 10);
+            float syG = MeanSourceY(glassG, (int)cx, (int)PTop + 2, (int)PTop + 10);
+            float syB = MeanSourceY(glassB, (int)cx, (int)PTop + 2, (int)PTop + 10);
+            failures += Check(syR > syG + 0.3f, $"色散(渲染)：上边缘源 y 均值 R({syR:0.0}) > G({syG:0.0})");
+            failures += Check(syG >= syB - 0.3f, $"色散(渲染)：B 不反超 G（G {syG:0.0} vs B {syB:0.0}）");
 
             // —— 6) 高光边：ReGlass 菲涅尔方向无关 → 上、下边缘都有亮边且量级接近 ——
             float rimTop = RimAlphaAt(rim, cx, PTop + 1f);
@@ -205,6 +209,18 @@ namespace CuRmlGUI.RenderTest
         {
             Decode(px, x, y, out _, out float sy);
             return sy;
+        }
+
+        /// <summary>
+        /// 在 <paramref name="x"/> 上取 <paramref name="y0"/>..<paramref name="y1"/>（含）的
+        /// 「采到的源 y」均值。用于跨过 8-bit 编码的量化台阶（一步 ≈ 2.8px）。
+        /// </summary>
+        private static float MeanSourceY(byte[] px, int x, int y0, int y1)
+        {
+            float sum = 0f;
+            int n = 0;
+            for (int y = y0; y <= y1; y++) { sum += ReadY(px, x, y); n++; }
+            return n > 0 ? sum / n : 0f;
         }
 
         /// <summary>

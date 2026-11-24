@@ -60,6 +60,10 @@ namespace CuRmlGUI.RenderTest
             bool runReflect = Array.IndexOf(args, "--reflect") >= 0;
             bool runGlass = Array.IndexOf(args, "--glass") >= 0;
 
+            // 折射带参数扫描：只跑液态预览的 (厚度 × 强度) 矩阵，不需要加载原生库。
+            if (Array.IndexOf(args, "--tune") >= 0)
+                return LiquidGlassPreview.RunTune();
+
             // 默认字体路径是 segoeui.ttf，其族名为 "Segoe UI"；族名不匹配时 RmlUi 不绘制字形。
             string family = "Segoe UI";
             string extraFont = @"..\font-probe\out\unifont-17.0.04.otf";

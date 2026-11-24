@@ -110,14 +110,29 @@ namespace CuRmlGUI.Render
         public const int ShadowRings = 9;
 
         /// <summary>
-        /// 解析实际使用的玻璃厚度（像素）。<paramref name="requested"/> ≤ 0 表示用
-        /// <b>ReGlass 的默认值</b> <see cref="GlassRefraction.DefaultThickness"/>（13.15px）。
-        /// 上限仍夹在短边的一半以内，免得薄的按钮被整块透镜化。
+        /// 解析实际使用的玻璃厚度（像素）。<paramref name="requested"/> ≤ 0 表示<b>按面板尺寸自动</b>：
+        /// 短边的 <see cref="GlassRefraction.DefaultThicknessRatio"/>（0.5 = 一半，上限
+        /// <see cref="GlassRefraction.DefaultThicknessMax"/>）—— 折射带刚好盖到面板中心，
+        /// 整个面都是透镜（ReGlass 的位移只在带内非零，带窄了内部就是一块平玻璃）。
+        /// 上限仍夹在短边的一半以内：再宽环形网格的内圈会互相穿插。
         /// </summary>
         public static float ResolveThickness(float width, float height, float requested)
         {
-            float max = Max(1f, Min(width, height) * 0.5f - 1f);
-            return Clamp(requested > 0f ? requested : GlassRefraction.DefaultThickness, 1f, max);
+            float shortSide = Min(width, height);
+            float max = Max(1f, shortSide * 0.5f - 1f);
+
+            float value;
+            if (requested > 0f)
+            {
+                value = requested;
+            }
+            else
+            {
+                value = Clamp(shortSide * GlassRefraction.DefaultThicknessRatio,
+                    8f, GlassRefraction.DefaultThicknessMax);
+            }
+
+            return Clamp(value, 1f, max);
         }
 
         /// <summary>
