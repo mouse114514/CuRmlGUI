@@ -327,9 +327,9 @@ namespace CuUiSkin
 
         private void LoadFonts()
         {
-            string dir = Path.GetDirectoryName(typeof(SavePanelSkin).Assembly.Location);
-            string latin = Path.Combine(dir, "assets", "fonts", "curmlgui-latin.ttf");
-            string cjk = Path.Combine(dir, "assets", "fonts", "curmlgui-cjk.otf");
+            // 字体由提供者 CuRmlGUI 随插件发行（plugins/CuRmlGUI/assets/fonts），用 WebGuiFonts 指向它。
+            string latin = WebGuiFonts.LatinPath;
+            string cjk = WebGuiFonts.CjkPath;
             if (File.Exists(latin) && _view.LoadFont(latin)) _family = "Liberation Sans";
             if (File.Exists(cjk)) _view.LoadFont(cjk);
         }

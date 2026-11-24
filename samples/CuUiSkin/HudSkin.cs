@@ -444,6 +444,10 @@ namespace CuUiSkin
         {
             l = tp = w = h = 0f;
             key = null;
+            // 注意：t 可能是「已销毁」的 Transform（世界重载 / HUD 重建后，缓存的原版节点被销毁）。
+            // 此时 Unity 的 == 对销毁对象返回 true（fake null），而 `is not RectTransform` 仍为 false
+            // （托管包装还在），会继续走到 GetWorldCorners → 原生访问 NRE。所以先判 t == null。
+            if (t == null) return false;
             if (t is not RectTransform rt) return false;
 
             var c = new Vector3[4];
@@ -654,11 +658,11 @@ namespace CuUiSkin
 
         private void LoadFonts()
         {
-            string dir = Path.GetDirectoryName(typeof(HudSkin).Assembly.Location);
-
+            // 字体由提供者 CuRmlGUI 随插件发行（plugins/CuRmlGUI/assets/fonts），
+            // 用 WebGuiFonts 指向它，避免消费端重复拷贝 815KB 的 CJK 子集。
             // 原版 UI 字体是 UniFont（unifont-17.0.04）。curmlgui-cjk.otf 就是它的子集
             // （含 Latin + GB2312），family 名 Unifont。
-            string uni = Path.Combine(dir, "assets", "fonts", "curmlgui-cjk.otf");
+            string uni = WebGuiFonts.CjkPath;
             if (File.Exists(uni) && _view.LoadFont(uni))
             {
                 _family = "Unifont";
@@ -666,7 +670,7 @@ namespace CuUiSkin
             }
 
             // 兜底
-            string latin = Path.Combine(dir, "assets", "fonts", "curmlgui-latin.ttf");
+            string latin = WebGuiFonts.LatinPath;
             if (File.Exists(latin) && _view.LoadFont(latin)) _family = "Liberation Sans";
             else Log?.LogWarning("[CuRmlGUI] hud: no usable font found, text may be missing.");
         }

@@ -252,10 +252,10 @@ namespace CuUiSkin
 
         private void LoadFonts()
         {
-            // 1) 优先使用随插件发行的子集字体：Latin 主字体 + CJK 回退字体。
-            string dir = Path.GetDirectoryName(typeof(FrostedGlassDemo).Assembly.Location);
-            string latin = Path.Combine(dir, "assets", "fonts", "curmlgui-latin.ttf");
-            string cjk = Path.Combine(dir, "assets", "fonts", "curmlgui-cjk.otf");
+            // 1) 优先使用提供者 CuRmlGUI 随插件发行的子集字体（plugins/CuRmlGUI/assets/fonts）：
+            //    Latin 主字体 + CJK 回退字体，用 WebGuiFonts 指向，避免消费端重复拷贝。
+            string latin = WebGuiFonts.LatinPath;
+            string cjk = WebGuiFonts.CjkPath;
 
             bool okLatin = File.Exists(latin) && _view.LoadFont(latin);
             if (okLatin)
