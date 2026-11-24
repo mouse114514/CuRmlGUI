@@ -150,10 +150,11 @@ namespace CuRmlGUI.Render
 
         /// <summary>
         /// 液态档的菲涅尔高光边强度（ReGlass <c>defaultRefFresnelFactor / 100</c> = 0.20）。
-        /// <b>0 = 关</b>。光从<b>上方偏左</b>来（ReGlass <c>RIM_LIGHT_VEC = normalize(-1, 1)</c>），
+        /// <b>默认 0 = 关</b>（用户要求液态只留纯折射，去掉那圈白色反光边）。
+        /// 光从<b>上方偏左</b>来（ReGlass <c>RIM_LIGHT_VEC = normalize(-1, 1)</c>），
         /// 所以上边缘和左右上角最亮 —— 这是「玻璃边缘那圈白线」的来源。
         /// </summary>
-        public float RimIntensity { get; set; } = GlassRefraction.DefaultFresnelFactor;
+        public float RimIntensity { get; set; } = 0f;
 
         /// <summary>液态档的外阴影强度（ReGlass <c>defaultShadowFactor</c> = 0.208）。0 = 关。</summary>
         public float ShadowStrength { get; set; } = GlassRefraction.DefaultShadowFactor;

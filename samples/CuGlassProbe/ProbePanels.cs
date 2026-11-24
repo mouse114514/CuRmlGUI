@@ -50,6 +50,10 @@ namespace CuGlassProbe
         private const float CardW = 480f;
         private const float CardH = 420f;
 
+        // 只看液态：跳过 PLAIN / FROSTED（用户要求「去掉其他的两个面板」），
+        // 只留一块纯折射的液态面板，便于集中观察折射本身。
+        private const bool OnlyLiquid = true;
+
         private string _family = "Liberation Sans";
         private bool _ready;
         private float _nextLog;
@@ -114,6 +118,7 @@ namespace CuGlassProbe
             for (int i = 0; i < _panels.Length; i++)
             {
                 Panel p = _panels[i];
+                if (OnlyLiquid && p.Kind != Kind.Liquid) continue;   // 只看液态：跳过纯样式 / 磨砂
                 try
                 {
                     var view = new WebGuiView(w, h, 1f);
@@ -130,6 +135,8 @@ namespace CuGlassProbe
                         glass.CapsuleRadius = false;
                         glass.CornerRadius = 18;
                         glass.StaticSource = false;   // 每帧抓屏：面板背后是动态游戏画面
+                        // 用户要求：液态去掉白色 tint 与反光（菲涅尔高光边），只看纯折射。
+                        if (p.Kind == Kind.Liquid) glass.RimIntensity = 0f;
                     }
 
                     p.View = view;
@@ -162,17 +169,21 @@ namespace CuGlassProbe
                 + "<div class=\"line\">if you read this, text renders</div>"
                 + "</div></body></rml>";
 
-            // PLAIN 用不透明底色（不接 GPU 玻璃）；另外两块留半透明，让 GPU 玻璃透出来。
+            // PLAIN 用不透明底色（不接 GPU 玻璃）；FROSTED 留半透明白让磨砂透出来；
+            // LIQUID 完全透明（无白色 tint），只看折射弯折。
             string bg = p.Kind == Kind.Plain
                 ? "background-color: rgba(38,46,66,0.92);"
-                : "background-color: rgba(255,255,255,0.10);";
+                : p.Kind == Kind.Liquid ? "" : "background-color: rgba(255,255,255,0.10);";
+
+            // LIQUID 去掉 1px 白边框（那是反光/高光边的一部分）。
+            string border = p.Kind == Kind.Liquid
+                ? "" : " border-width: 1px; border-color: rgba(255,255,255,0.28);";
 
             css = "body { width: 100%; height: 100%; font-family: " + _family + "; color: #ffffff; }"
                 + ".card { position: absolute;"
                 + " left: " + Fmt(p.Left) + "px; top: " + Fmt(Top) + "px;"
                 + " width: " + Fmt(CardW) + "px; height: " + Fmt(CardH) + "px;"
-                + " border-radius: 18px; border-width: 1px;"
-                + " border-color: rgba(255,255,255,0.28); padding: 26px; "
+                + " border-radius: 18px;" + border + " padding: 26px; "
                 + bg + " }"
                 + ".card .title { font-size: 30px; line-height: 46px; }"
                 + ".card .line { font-size: 20px; line-height: 36px; }";

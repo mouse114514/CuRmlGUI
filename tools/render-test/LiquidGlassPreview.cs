@@ -48,7 +48,9 @@ namespace CuRmlGUI.RenderTest
             float index = GlassRefraction.DefaultIndex;
             float strength = GlassRefraction.DefaultStrength;
             float disp = GlassRefraction.DefaultDispersion;
-            float rim = GlassRefraction.DefaultFresnelFactor;
+            // 用户要求：液态只留纯折射，去掉白色 tint 与菲涅尔反光边。库默认 RimIntensity 已是 0，
+            // 预览与之一致（BuildRim 传 0 → 亮边 alpha 全 0，不画）。
+            float rim = 0f;
             float shadow = GlassRefraction.DefaultShadowFactor;
 
             // 1) 外阴影（黑纹理叠暗，向外环形带）。
@@ -92,7 +94,7 @@ namespace CuRmlGUI.RenderTest
 
             float index = GlassRefraction.DefaultIndex;
             float disp = GlassRefraction.DefaultDispersion;
-            float rim = GlassRefraction.DefaultFresnelFactor;
+            float rim = 0f;   // 与库默认一致：无菲涅尔反光边
             float shadow = GlassRefraction.DefaultShadowFactor;
 
             byte[] scene = MakeScene(W, H);
