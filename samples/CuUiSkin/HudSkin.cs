@@ -82,6 +82,9 @@ namespace CuUiSkin
         private const int DiagnoseMaxLogs = 6;
         private int _diagLogs;
 
+        /// <summary>诊断节流：DocRect 拒绝巨盒/非有限矩形时的最近一次日志时间（秒）。</summary>
+        private float _lastRejectLog = -10f;
+
         /// <summary>诊断开关：镜像整体开/关。用来判断「画面上剩下的东西是不是我画的」。验证完改回 true。</summary>
         private static readonly bool MirrorEnabled = true;
 
@@ -479,7 +482,11 @@ namespace CuUiSkin
                 Vector2 sp = RectTransformUtility.WorldToScreenPoint(null, c[i]);
                 // 投影退化 / 相机后方 / 非有限值：直接拒绝，保留上一次正确盒子，不写巨盒。
                 if (float.IsNaN(sp.x) || float.IsInfinity(sp.x) ||
-                    float.IsNaN(sp.y) || float.IsInfinity(sp.y)) return false;
+                    float.IsNaN(sp.y) || float.IsInfinity(sp.y))
+                {
+                    LogReject(t, sp.x, sp.y, 0f, 0f);
+                    return false;
+                }
                 if (sp.x < minX) minX = sp.x;
                 if (sp.x > maxX) maxX = sp.x;
                 if (sp.y < minY) minY = sp.y;
@@ -490,7 +497,11 @@ namespace CuUiSkin
 
             // 投影结果异常大（相机贴近 / 后方 / 布局动画中间态 / 锚点拉伸）→ 拒绝，保留上一次
             // 正确盒子（Place 不写 → 元素盒不变），玻璃折射网格 + CSS 背景/box-shadow 不铺满整屏。
-            if (sw > Screen.width + 0.5f || sh > Screen.height + 0.5f) return false;
+            if (sw > Screen.width + 0.5f || sh > Screen.height + 0.5f)
+            {
+                LogReject(t, sw, sh, minX, maxX);
+                return false;
+            }
 
             // 屏幕 y 向下增长：屏幕最小 y 对应屏幕最上沿（WorldToScreenPoint 的 y 从下往上）。
             float s = Mathf.Max(0.01f, UiScale());
@@ -500,6 +511,21 @@ namespace CuUiSkin
             h = sh / s;
             key = minX + "," + minY + "," + maxX + "," + maxY + "," + _h + "," + s;
             return true;
+        }
+
+        /// <summary>
+        /// 诊断：DocRect 拒绝投影退化 / 巨盒矩形时打印一次（节流 1 次/秒），
+        /// 便于在游戏里确认「相机移动触发投影退化 → 被拒绝 → 保留上一次盒子」确实发生。
+        /// </summary>
+        private void LogReject(Transform t, float a, float b, float c, float d)
+        {
+            if (Log == null) return;
+            float now = Time.unscaledTime;
+            if (now - _lastRejectLog < 1f) return;
+            _lastRejectLog = now;
+            Log.LogInfo("[CuRmlGUI] DocRect 拒绝投影退化/巨盒 rect: " + (t ? t.name : "?")
+                + " 值=(" + Fmt(a) + "," + Fmt(b) + "," + Fmt(c) + "," + Fmt(d) + ")"
+                + " screen=" + Screen.width + "x" + Screen.height + " uiScale=" + Fmt(UiScale()));
         }
 
         /// <summary>隐藏原版渲染：关掉 <see cref="Mirror.Hide"/> 里每个节点自己的渲染（不含其子节点）。</summary>
