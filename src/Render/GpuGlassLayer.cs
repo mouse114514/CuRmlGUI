@@ -154,15 +154,15 @@ namespace CuRmlGUI.Render
         public float RefractionStrength { get; set; } = GlassRefraction.DefaultStrength;
 
         /// <summary>
-        /// 液态档的<b>透镜强度</b>（径向透镜，中心放大/缩小、边缘无缝）。
+        /// 液态档的<b>透镜强度</b>（径向透镜，中心放大/缩小、边缘压成一条缝）。
         ///
-        /// <para><b>默认 0 = 关</b>（用 ReGlass 的边缘折射公式，见 <see cref="RefractionStrength"/>）。
-        /// 用户实测 ReGlass 边缘折射是「<b>边缘放大、中心正常</b>」（放大镜反了），
-        /// 透镜应该<b>中心成像</b>。设 &gt;0（如 <c>DefaultConvexK</c> 0.25）切换到径向透镜：
-        /// 凸透镜中心放大 <c>1/(1−k)</c> 倍、凹透镜中心缩小 <c>1/(1+k)</c> 倍，边缘无缝过渡。
+        /// <para><b>默认 <see cref="GlassRefraction.DefaultConvexK"/>（0.30）</b>：凸透镜
+        /// 中心放大 <c>1/(1−k)</c> ≈ 1.43 倍、边缘一条细缝。设 0 则走 ReGlass 的边缘折射
+        /// 公式（见 <see cref="RefractionStrength"/>）。用户实测 ReGlass 边缘折射是
+        /// 「<b>边缘放大、中心正常</b>」（放大镜反了），透镜应该<b>中心成像</b>。
         /// 凸 / 凹由 <see cref="LensMode"/> 决定。</para>
         /// </summary>
-        public float LensStrength { get; set; } = 0f;
+        public float LensStrength { get; set; } = GlassRefraction.DefaultConvexK;
 
         /// <summary>液态档的<b>透镜模式</b>：凸透镜（中心放大，默认）或凹透镜（中心缩小）。
         /// 仅当 <see cref="LensStrength"/> &gt; 0 时生效，否则走 ReGlass 边缘折射。</summary>
@@ -170,7 +170,7 @@ namespace CuRmlGUI.Render
 
         /// <summary>
         /// 液态档的<b>透镜边缘压缩指数</b> <c>p</c>（<c>s = 1 ∓ k·dr^p</c>，默认
-        /// <see cref="GlassRefraction.DefaultLensExponent"/> 0.15）。
+        /// <see cref="GlassRefraction.DefaultLensExponent"/> 0.22）。
         /// <para>中心放大 <c>1/(1−k)</c> 只由 <see cref="LensStrength"/> 决定、与 <c>p</c> 无关；
         /// <c>p</c> 越小边缘压缩越强、越集中在轮廓附近成<b>一条缝</b>（球体轮廓），
         /// <c>p→1</c> 越接近「边缘逐渐恢复的小山包」。</para>

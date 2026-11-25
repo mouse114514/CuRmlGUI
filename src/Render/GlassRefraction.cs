@@ -46,10 +46,10 @@ namespace CuRmlGUI.Render
         public const float DefaultStrength = 0.12f;
 
         /// <summary>
-        /// 径向凸透镜强度（<see cref="RadialLensDisplacement"/> 的 <c>k</c>）。
-        /// <b>默认 0 = 关</b>：走 ReGlass 边缘折射公式。设 &gt;0（如 0.12）时液态改用
-        /// 凸透镜（中心放大 <c>1/(1−k)</c> 倍、边缘无缝）—— 用户实测 ReGlass 边缘折射
-        /// 是「边缘放大、中心正常」（反了），凸透镜才是放大镜的正确观感。
+        /// 径向透镜强度 <c>k = 0</c> 的哨兵：走 ReGlass 边缘折射公式（透镜关闭）。
+        /// <para><see cref="GpuGlassLayer.LensStrength"/> 默认是 <see cref="DefaultConvexK"/>（透镜开）；
+        /// 要回到 ReGlass 边缘折射就设 0。用户实测 ReGlass 边缘折射是「边缘放大、中心正常」
+        /// （放大镜反了），凸透镜才是放大镜的正确观感。</para>
         /// </summary>
         public const float DefaultLensK = 0f;
 
