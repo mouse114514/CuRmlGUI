@@ -293,6 +293,7 @@ namespace CuRmlGUI.RenderTest
             // 合成面板入口按钮：巨盒铺满全屏的 DOM/几何排查。
             s_failures += CraftButtonTest.Run(flip, font, family);
             s_failures += CraftButtonTest.RunBoxUnit(flip, font, family);
+            s_failures += CraftButtonTest.RunNonFinite(flip, font, family);
 
             Console.WriteLine(s_failures == 0 ? "ALL CHECKS PASSED" : $"{s_failures} CHECK(S) FAILED");
 

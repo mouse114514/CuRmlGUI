@@ -468,31 +468,36 @@ namespace CuUiSkin
             var c = new Vector3[4];
             rt.GetWorldCorners(c);
 
-            float minX = c[0].x, maxX = c[0].x, minY = c[0].y, maxY = c[0].y;
-            for (int i = 1; i < 4; i++)
+            // 把全部 4 个角点都投影到屏幕空间，取屏幕 AABB。
+            // 旧实现只投影左上角得 l/tp，宽高却用「世界空间 AABB 尺寸」——两者不一致：
+            // 位置随相机投影变化、尺寸却固定在世界空间；相机移动 / 透视 / 点落在相机后方时，
+            // 投影退化 → 宽高错位、形变，甚至把元素盒拉成一条 / 铺满整屏（玻璃折射网格 +
+            // CSS 背景/box-shadow 一起铺满）。统一用投影后的屏幕 AABB，位置与尺寸同源、相机一致。
+            float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue, maxY = float.MinValue;
+            for (int i = 0; i < 4; i++)
             {
-                if (c[i].x < minX) minX = c[i].x;
-                if (c[i].x > maxX) maxX = c[i].x;
-                if (c[i].y < minY) minY = c[i].y;
-                if (c[i].y > maxY) maxY = c[i].y;
+                Vector2 sp = RectTransformUtility.WorldToScreenPoint(null, c[i]);
+                // 投影退化 / 相机后方 / 非有限值：直接拒绝，保留上一次正确盒子，不写巨盒。
+                if (float.IsNaN(sp.x) || float.IsInfinity(sp.x) ||
+                    float.IsNaN(sp.y) || float.IsInfinity(sp.y)) return false;
+                if (sp.x < minX) minX = sp.x;
+                if (sp.x > maxX) maxX = sp.x;
+                if (sp.y < minY) minY = sp.y;
+                if (sp.y > maxY) maxY = sp.y;
             }
 
-            float worldW = maxX - minX;
-            float worldH = maxY - minY;
+            float sw = maxX - minX, sh = maxY - minY;
 
-            // 防御「垃圾巨盒」：世界重载 / 布局动画中间态 / 锚点拉伸会让原生 RectTransform
-            // 瞬时超过屏幕尺寸。若照写进 DOM，元素盒（wg_get_element_box 忠实返回写入值，不裁剪）
-            // 会变巨，玻璃折射网格 + CSS 背景/box-shadow 一起铺满整屏。这里拒绝超屏矩形：
-            // Place 不写 → 元素盒保持上一次正确值，玻璃/CSS 不会铺满。
-            if (worldW > Screen.width + 0.5f || worldH > Screen.height + 0.5f) return false;
+            // 投影结果异常大（相机贴近 / 后方 / 布局动画中间态 / 锚点拉伸）→ 拒绝，保留上一次
+            // 正确盒子（Place 不写 → 元素盒不变），玻璃折射网格 + CSS 背景/box-shadow 不铺满整屏。
+            if (sw > Screen.width + 0.5f || sh > Screen.height + 0.5f) return false;
 
-            // 屏幕 y 向下增长：世界 maxY 对应屏幕最上沿
-            Vector2 tl = RectTransformUtility.WorldToScreenPoint(null, new Vector3(minX, maxY, 0f));
+            // 屏幕 y 向下增长：屏幕最小 y 对应屏幕最上沿（WorldToScreenPoint 的 y 从下往上）。
             float s = Mathf.Max(0.01f, UiScale());
-            l = tl.x / s;
-            tp = (Screen.height - tl.y) / s;
-            w = worldW / s;
-            h = worldH / s;
+            l = minX / s;
+            tp = (Screen.height - maxY) / s;
+            w = sw / s;
+            h = sh / s;
             key = minX + "," + minY + "," + maxX + "," + maxY + "," + _h + "," + s;
             return true;
         }
