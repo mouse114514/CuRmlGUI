@@ -307,7 +307,8 @@ namespace CuUiSkin
             // 液态：面板 + 三个按钮各自一块**胶囊形折射网格**（蒙版），形状跟着元素盒走。
             // 折射源 = 当帧抓屏直通（见 GpuGlassLayer.Capture：液态不走模糊，Blit 到玻璃纹理）。
             // 圆角由 CapsuleRadius 自动取 min(宽,高)/2（面板 300、按钮 60），与 RML 的 border-radius 一致。
-            // 其余参数走 ReGlass 默认（厚度 13.15px / 折射率 1.4 / 菲涅尔 0.20 / 外阴影 0.208）。
+            // 其余参数走本库默认（厚度自动=短边比例 / 折射率 1.5 / 菲涅尔 0（关）/ 外阴影 0.35 /
+            // 凸透镜中心放大 1.43×）。PauseMenuSkin 不设它们，故取库默认而非 ReGlass 旧默认。
             var glass = _view.EnableGpuGlass(new[] { "panel", "left", "middle", "right" },
                 GlassMode.Liquid);
             // 暂停期间世界完全静止：显式开启「静止源」优化，折射只抓一次屏（之后每帧复用）。
