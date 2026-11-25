@@ -149,9 +149,14 @@ glass.RefractionPixels = 5f;   // 边框 UV 外偏移（轻微边缘折射）
 // 液态：圆角 + 真实折射，零模糊
 var lens = view.EnableGpuGlass(new[] { "card-weather" }, GlassMode.Liquid);
 lens.RefractionThickness = 0f;    // 折射带宽度；0 = 自动（面板短边的一半，夹在 8~200px）
-lens.RefractionIndex     = 1.5f;  // 折射率；1 = 不折射
-lens.RefractionStrength  = 0.08f; // 位移 = 系数 × 屏幕高
-lens.RimIntensity        = 0.85f; // 菲涅尔高光边强度（光从上方偏左来）
+lens.RefractionIndex     = 1.5f;  // 折射率；1 = 不折射（本库默认）
+lens.RefractionStrength  = 0.12f; // 位移 = 系数 × 屏幕高（本库默认，ReGlass 0.08）
+lens.RimIntensity        = 0f;    // 菲涅尔高光边（默认 0 = 关；用户要求液态只留纯折射）
+lens.ShadowStrength      = 0.35f; // 外阴影（本库默认，ReGlass 0.208）
+// 液态默认走凸透镜：中心放大 1.43×、边缘压成一条缝；设 LensStrength = 0 退回 ReGlass 边缘折射。
+lens.LensStrength        = 0.30f;
+lens.LensMode            = CuRmlGUI.Render.GlassRefraction.GlassLensMode.Convex;
+lens.LensExponent        = 0.22f;
 ```
 
 `Update()` 每帧把面板对齐到对应元素并合成背景，`PresentOnGui()` 负责呈现。

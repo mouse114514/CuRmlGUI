@@ -156,7 +156,6 @@ outColor = mix(outColor, vec4(fresTint,1.0), fresnelFactor * refFresFac * 0.7 * 
 | `RefractionDispersion` | 7.0 | 色散强度（ReGlass `defaultRefDispersion`）。**当前只算不画**（见 §3.2 限制）：UV 数学在，但 GPU 因 SrcAlpha 混合做不了通道掩码，只画中性通道。将来接自定义 shader 才有彩边。 |
 | `RimIntensity` | 0（ReGlass 0.20） | 菲涅尔亮边强度。本库默认 0 = 关（用户要求去反光，液态只留纯折射）。方向无关。 |
 | `ShadowStrength` | 0.35（ReGlass 0.208） | 外阴影强度。本库调强到 0.35 —— 玻璃板「浮」在背景上的体积感更强。0 = 关。 |
-| `ShadowStrength` | 0.208 | 外阴影强度（ReGlass `defaultShadowFactor`）。0 = 关。 |
 | `CornerRadius` | 30 | 磨砂档圆角半径（液态档由 `CapsuleRadius` 接管）。 |
 
 ### 3.5 和 ReGlass 的差异（已知限制）

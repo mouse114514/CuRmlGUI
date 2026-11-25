@@ -152,21 +152,13 @@ dotnet run --project tools\render-test -c Release
 
 ## 演示页与配置
 
-`src/Presentation/FrostedGlassDemo.cs` 是一个可选的演示页，风格接近 iOS 控制中心：
-两列磨砂玻璃卡片、渐变高光、GPU 玻璃、圆角裁剪与表单控件。相关配置位于
-`BepInEx/config/com.cu.curmlgui.cfg` 的 `[Spike]` 段。
+可选的玻璃演示页是 `samples/CuUiSkin/FrostedGlassDemo.cs`，属于 `CuUiSkin` 示例插件
+（风格接近 iOS 控制中心：两列磨砂玻璃卡片、渐变高光、GPU 玻璃、圆角裁剪与表单控件），
+按 **F1** 显示。示例插件的唯一配置项是 `[UiSkin] PauseMenu`（默认 `true`）；库本身没有配置文件。
 
 想要在游戏里直观对比两种材质，可构建 `samples/CuGlassDemo/` 并丢进 plugins：
 它会在游戏画面上盖一块面板 —— **F8** 显示/隐藏，**F9** 把同一块面板在磨砂（模糊）与
 液态（折射）之间切换；F10/F11/F12/F7 分别循环折射带厚度、位移强度、高光边强度与折射率。
-
-| 键 | 默认值 | 说明 |
-| --- | --- | --- |
-| `Enabled` | `false` | 是否加载演示页 |
-| `AutoShow` | `false` | 启动后直接显示，无需按键 |
-| `ToggleKey` | `F1` | 显示或隐藏演示页的按键 |
-| `DpiScale` | `1` | dp 到像素的比例，仅影响 `dp` 单位；`px` 为绝对像素 |
-| `Glass` | `true` | 是否启用 GPU 玻璃（磨砂档） |
 
 ## 性能
 

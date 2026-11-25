@@ -5,9 +5,11 @@ namespace CuUiSkin
     /// <summary>
     /// 暂停菜单的纯文档（RML + CSS），与 Unity 无关。
     /// <para>
-    /// 光影**只用库预设**：面板 <c>class="card"</c>、按钮 <c>class="lg-button"</c>（FrostedGlassTheme），
-    /// 这里只覆盖位置/尺寸/圆角，以及把底色透明度调到 iOS 磨砂玻璃的区间（约 0.14~0.22）。
-    /// 不再叠加任何自带贴图的「描边/光晕」—— 那些会把玻璃做成金属环。
+    /// <b>光影是本文件自写的</b>（<c>#panel</c> / <c>.pb</c> 上的 inset 边缘光 + 对角 sheen +
+    /// 外投影 + 顶部内高光）：<c>FrostedGlassTheme.Css</c> 只是被前置为通用基底，
+    /// 但这里的元素<b>没有</b>使用它的 <c>class="card"</c> / <c>class="lg-button"</c>。
+    /// 底色透明度调到 iOS 磨砂玻璃的区间（约 0.14~0.22），不叠加任何自带贴图的
+    /// 「描边/光晕」—— 那些会把玻璃做成金属环。
     /// </para>
     /// <para>
     /// 位置来自 Prefab（Canvas UI 单位）：面板 600×600，文本 555.72×197.04，
@@ -46,7 +48,7 @@ body { width: 100%; height: 100%; font-family: __FAMILY__; color: #ffffff; }
 #pr { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 /* 黑色遮罩不放在文档里：它由 PresentOnGui 在「玻璃之后、UI 之前」用一次 GPU 四边形绘制，
    这样入场动画（淡入 + 整体缩放）完全不需要重绘文档，遮罩也不会被一起缩放。 */
-/* 面板：预设 .card 的光影（inset 边缘光 + 对角 sheen + 外投影），只改位置/尺寸/圆角与透明度 */
+/* 面板：光影自写（inset 边缘光 + 对角 sheen + 外投影），不套用 FrostedGlassTheme 的 .card */
 #panel { position: absolute; left: 50%; top: 50%; width: 600px; height: 600px;
   margin-left: -300px; margin-top: -300px; border-radius: 300px;
   background-color: rgba(255,255,255,0.02);
@@ -61,7 +63,7 @@ body { width: 100%; height: 100%; font-family: __FAMILY__; color: #ffffff; }
   min-height: 40px; text-align: center; font-size: 22px; color: #ffffff; }
 /* 跟随鼠标的镜面高光（参考实现里的 radial-gradient at cursor，用径向贴图近似） */
 #spec_removed_placeholder { display: none; }
-/* 按钮：预设 .lg-button（白 0.20 玻璃 + 1px 边 + 顶部内高光），只把圆角改圆 */
+/* 按钮：光影自写（白玻璃 + 1px 边 + 顶部内高光），不套用 FrostedGlassTheme 的 .lg-button */
 .pb { position: absolute; width: 120px; height: 120px; border-radius: 60px;
   background-color: rgba(255,255,255,0.03);
   border-width: 1px; border-color: rgba(255,255,255,0.22);

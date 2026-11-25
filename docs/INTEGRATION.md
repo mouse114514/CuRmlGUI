@@ -165,15 +165,19 @@ glass never captures itself.
 
 ```csharp
 var glass = view.EnableGpuGlass(new[] { "panel" }, GlassMode.Liquid);
-// 液态档默认全部按 ReGlass 默认值（不设也行）：胶囊圆角 + 菲涅尔亮边 + 外阴影。
+// 液态档默认（不设也行）：胶囊圆角 + 凸透镜（中心放大 1.43×、边缘压成一条缝）+ 外阴影。
 // 注意：色散（R/G/B 各采一次）在「零自定义 shader」下做不到 —— 内置 UI/Default 的
 // SrcAlpha 混合按整块 RGB 加权，三趟会互相覆盖成纯蓝。当前只画中性通道（折射正确，无彩边）。
 glass.RefractionThickness   = 0f;   // 0 = 自动（面板短边的一半，见下）—— 折射带盖到面板中心
-glass.RefractionIndex       = 1.4f; // 折射率（ReGlass defaultRefFactor）
-glass.RefractionStrength    = 0.08f;// 位移 ≈ 0.08 × 屏幕高度（ReGlass 固定常数）
+glass.RefractionIndex       = 1.5f; // 折射率（本库默认；1 = 不折射）
+glass.RefractionStrength    = 0.12f;// 位移 ≈ 0.12 × 屏幕高度（本库默认，ReGlass 0.08）
 glass.RefractionDispersion  = 7.0f; // 色散强度（UV 数学仍在，GPU 当前不画彩边）
-glass.RimIntensity          = 0.2f; // 菲涅尔亮边（方向无关）
-glass.ShadowStrength        = 0.208f;// 外阴影
+glass.RimIntensity          = 0f;   // 菲涅尔亮边（默认 0 = 关；用户要求液态只留纯折射）
+glass.ShadowStrength        = 0.35f;// 外阴影（本库默认，ReGlass 0.208）
+// 液态默认走凸透镜（LensStrength = DefaultConvexK 0.30）；想退回 ReGlass 边缘折射设 0。
+glass.LensStrength          = 0.30f; // 凸透镜强度：中心放大 1/(1-k) ≈ 1.43 倍；0 = 走 ReGlass
+glass.LensMode              = CuRmlGUI.Render.GlassRefraction.GlassLensMode.Convex;
+glass.LensExponent          = 0.22f; // 边缘压缩指数：越小边缘压得越狠（成一条缝）
 ```
 
 Liquid mode **skips the blur entirely** (the captured frame is passed through as-is, which

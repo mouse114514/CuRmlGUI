@@ -55,7 +55,7 @@
 - 日志会报 `desired box-shadow texture dimensions (220,220) larger than window region (220,180)`。
 - **这不只是"可能被裁"**：`RenderManager` 会把 scissor 裁成非正方形（如 1130×1080），
   而 RmlUi 仍按 `<texture_dimensions>`（1130×1130）采样 → 面板/泛光被**纵向压扁成椭圆**。
-- 修法：`SaveLayerAsTexture` 输出时补成正方形（内容贴左上，屏外部分本来不可见）。
+- 修法：`SaveLayerAsTexture` 按 scissor 区域输出（纹理尺寸 = 区域尺寸，不再补成正方形）。
 - 变通（测试侧）：测试窗口也要留足空间。
 
 ### 1.9 `transition` 不接受 `ease` 关键字

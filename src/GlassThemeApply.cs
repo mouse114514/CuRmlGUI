@@ -16,10 +16,10 @@ namespace CuRmlGUI
         /// <c>view.EnableGpuGlass(glassIds, GlassMode.Liquid)</c> —— 把「换风格」压成一个调用，
         /// 调用方不用再记「先启用再载入」的顺序。
         ///
-        /// <para>返回的层已按 ReGlass 默认参数配置（胶囊圆角 / 厚度 13.15px / 折射率 1.4 /
-        /// 色散 7.0 / 菲涅尔 0.20 / 外阴影 0.208）；要调再改 <c>glass.Refraction*</c> /
-        /// <c>glass.RimIntensity</c> 等。运行期切回磨砂：<c>glass.Mode = GlassMode.Frosted;</c>
-        /// 并重载 <see cref="FrostedGlassTheme"/>。</para>
+        /// <para>返回的层已按本库默认参数配置（胶囊圆角 / 厚度自动=短边比例 / 折射率 1.5 /
+        /// 色散 7.0 / 菲涅尔 0（关）/ 外阴影 0.35 / 凸透镜中心放大 1.43×）；要调再改
+        /// <c>glass.Refraction*</c> / <c>glass.LensStrength</c> 等。运行期切回磨砂：
+        /// <c>glass.Mode = GlassMode.Frosted;</c> 并重载 <see cref="FrostedGlassTheme"/>。</para>
         /// </summary>
         /// <param name="view">目标视图。</param>
         /// <param name="rml">文档 RML（用 <c>class="card"</c> 声明玻璃面板）。</param>

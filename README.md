@@ -172,24 +172,17 @@ before running it; otherwise the test loads a stale copy.
 
 ## Demo and configuration
 
-`src/Presentation/FrostedGlassDemo.cs` is an optional demo page in the style of the
-iOS control centre: two columns of frosted-glass cards, gradient highlights, GPU
-glass, rounded clipping and form controls. Settings live in the `[Spike]` section
-of `BepInEx/config/com.cu.curmlgui.cfg`.
+The optional glass demo page is `samples/CuUiSkin/FrostedGlassDemo.cs`, part of the
+`CuUiSkin` sample plugin (iOS control-centre style: two columns of frosted-glass cards,
+gradient highlights, GPU glass, rounded clipping and form controls). Press **F1** to show
+it. The sample plugin's only config entry is `[UiSkin] PauseMenu` (default `true`); the
+library itself has no config file.
 
 For an in-game, side-by-side feel of the two glass materials, build and drop
 `samples/CuGlassDemo/` into the plugins folder: it overlays one panel over the
 world — press **F8** to toggle it and **F9** to flip the same panel between
 frosted (blur) and liquid (refraction). F10/F11/F12/F7 cycle thickness, strength,
 rim and IOR.
-
-| Key | Default | Description |
-| --- | --- | --- |
-| `Enabled` | `false` | Loads the demo page |
-| `AutoShow` | `false` | Shows the page on startup without a key press |
-| `ToggleKey` | `F1` | Shows or hides the page |
-| `DpiScale` | `1` | dp-to-pixel ratio, which scales `dp` units only; `px` stays absolute |
-| `Glass` | `true` | Enables GPU glass (frosted tier) |
 
 ## Performance
 
