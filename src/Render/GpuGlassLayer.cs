@@ -134,16 +134,17 @@ namespace CuRmlGUI.Render
         public float RefractionThickness { get; set; }
 
         /// <summary>
-        /// 液态档的折射率（默认 <see cref="GlassRefraction.DefaultIndex"/> = 1.4，ReGlass 的
-        /// <c>defaultRefFactor</c>）。1 = 不折射；越大边缘畸变越强。
+        /// 液态档的折射率（默认 <see cref="GlassRefraction.DefaultIndex"/> = 1.5）。1 = 不折射；
+        /// 越大边缘畸变越强。
         /// </summary>
         public float RefractionIndex { get; set; } = GlassRefraction.DefaultIndex;
 
         /// <summary>
         /// 液态档的色散强度（ReGlass <c>defaultRefDispersion</c> = 7.0）。0 = 关。
         /// <para>色散是 R/G/B 三通道用 <c>NR=0.985 / NG=1.000 / NB=1.015</c> 各采一次样，
-        /// 边缘因此出现一圈彩色 —— 参考图上「边缘彩边」就是它。零自定义 shader 约束下用
-        /// 三趟加法合成实现。</para>
+        /// 边缘因此出现一圈彩色 —— 参考图上「边缘彩边」就是它。<b>但本库只画中性（绿）通道</b>：
+        /// 内置 UI/Default 的 SrcAlpha 混合按整个 RGB 加权，三趟会互相覆盖成纯蓝，
+        /// 零自定义 shader 约束下做不到真正的三通道色散（见本文件 BuildLiquid 处注释）。</para>
         /// </summary>
         public float RefractionDispersion { get; set; } = GlassRefraction.DefaultDispersion;
 
@@ -185,7 +186,8 @@ namespace CuRmlGUI.Render
         /// </summary>
         public float RimIntensity { get; set; } = 0f;
 
-        /// <summary>液态档的外阴影强度（ReGlass <c>defaultShadowFactor</c> = 0.208）。0 = 关。</summary>
+        /// <summary>液态档的外阴影强度（本库默认 <see cref="GlassRefraction.DefaultShadowFactor"/> = 0.35）。
+        /// ReGlass 原版是 0.208，本库调强。0 = 关。</summary>
         public float ShadowStrength { get; set; } = GlassRefraction.DefaultShadowFactor;
 
         /// <summary>
@@ -354,7 +356,11 @@ namespace CuRmlGUI.Render
             _animTranslates[id] = new Vector2(translateX, translateY);
         }
 
-        public void ClearElementTransforms() => _animScales.Clear();
+        public void ClearElementTransforms()
+        {
+            _animScales.Clear();
+            _animTranslates.Clear();
+        }
 
         /// <summary>诊断用：把当前每个磨砂网格的屏幕矩形拼成一行日志。</summary>
         public string DescribeRects()
@@ -383,7 +389,15 @@ namespace CuRmlGUI.Render
 
             foreach (var p in _panels)
             {
-                if (!source.TryGetElementRect(p.Id, out Rect r)) continue;
+                // 元素被隐藏（IsVisible=false / display:none / 被祖先 overflow 裁成空盒）或
+                // 文档重载后不存在时，TryGetElementRect 返回 0 矩形（native wg_get_element_box
+                // 对这些情况返回 0）。此时必须清 p.Built，否则 Draw() 继续画上一次的旧玻璃
+                // （屏幕上留一块冻结在旧位置的模糊矩形，且不会自己消失）。
+                if (!source.TryGetElementRect(p.Id, out Rect r))
+                {
+                    if (p.Built) p.Built = false;
+                    continue;
+                }
 
                 var rect = new Rect(r.x * scaleX, r.y * scaleY, r.width * scaleX, r.height * scaleY);
 
@@ -416,7 +430,8 @@ namespace CuRmlGUI.Render
 
                 bool liquid = Mode == GlassMode.Liquid;
 
-                // 液态档：圆角取胶囊形（min(宽,高)/2，ReGlass 的做法），厚度默认 13.15px（ReGlass 默认）。
+                // 液态档：圆角取胶囊形（min(宽,高)/2，ReGlass 的做法）；厚度默认按面板短边比例
+                // 自动（ResolveThickness：短边 0.5，见 GlassMeshBuilder）。
                 if (liquid && CapsuleRadius)
                     radius = Mathf.Max(1, Mathf.RoundToInt(Mathf.Min(rect.width, rect.height) * 0.5f));
                 float thickness = liquid
@@ -693,7 +708,7 @@ namespace CuRmlGUI.Render
                     // 所以这里只画中性通道（折射正确，边缘没有彩边）。
                     float pa = Mathf.Clamp01(PresentAlpha);
 
-                    if (p_anyShadow())
+                    if (AnyShadow())
                     {
                         _shadowMat.SetColor("_Color", new Color(0f, 0f, 0f, pa));
                         _shadowMat.SetPass(0);
@@ -708,7 +723,7 @@ namespace CuRmlGUI.Render
                     foreach (var p in _panels)
                         if (p.Built) Graphics.DrawMeshNow(p.MeshG, Matrix4x4.identity);
 
-                    if (p_anyRim())
+                    if (AnyRim())
                     {
                         _rimMat.SetColor("_Color", new Color(1f, 1f, 1f, pa));
                         _rimMat.SetPass(0);
@@ -725,13 +740,13 @@ namespace CuRmlGUI.Render
             }
 
             // 局部函数：是否有任何面板需要这一层（避免空层白跑 SetPass）。
-            bool p_anyShadow()
+            bool AnyShadow()
             {
                 foreach (var p in _panels)
                     if (p.Built && p.Shadow > 0.001f) return true;
                 return false;
             }
-            bool p_anyRim()
+            bool AnyRim()
             {
                 foreach (var p in _panels)
                     if (p.Built && p.Rim > 0.001f) return true;

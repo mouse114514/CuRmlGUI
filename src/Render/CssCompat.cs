@@ -26,6 +26,9 @@ namespace CuRmlGUI.Render
     public static class CssCompat
     {
         // 跨调用的去重集合：同一警告只发一次（即使 LoadDocument 被反复调用）。
+        // 上限 128：长会话下不同 CSS 会产生不同告警串，无限增长会泄漏内存；
+        // 达到上限后不再存储（已记录过的仍去重，新串直接发出但不留痕）。
+        private const int MaxWarned = 128;
         private static readonly HashSet<string> s_warned = new HashSet<string>();
 
         private static readonly string[] s_gradientNames = { "linear-gradient", "radial-gradient" };
@@ -47,7 +50,9 @@ namespace CuRmlGUI.Render
             if (warn == null || string.IsNullOrEmpty(msg)) return;
             lock (s_warned)
             {
-                if (!s_warned.Add(msg)) return;
+                if (s_warned.Contains(msg)) return;      // 已记录过 → 只发一次
+                if (s_warned.Count < MaxWarned) s_warned.Add(msg);
+                // 满 MaxWarned：新串不再记录（内存有界），但仍发出。
             }
             warn(msg);
         }
@@ -357,6 +362,13 @@ namespace CuRmlGUI.Render
                 string ltl = lt.ToLowerInvariant();
                 if (IsOutlineStyle(ltl)) { style = ltl; continue; }
                 if (TryMapOutlineWidth(lt, out string mapped)) { width = mapped; continue; }
+                if (LooksLikeLength(lt))
+                {
+                    // 非 px 的长度（2em/50% 等）不能转成 box-shadow 宽度：绝不静默改变语义。
+                    Warn(warn, "outline width '" + lt + "' is not px; defaulted to 3px for box-shadow");
+                    if (width == null) width = "3px";
+                    continue;
+                }
                 color = lt;   // 其余视为颜色
             }
             if (width == null) width = "3px";           // CSS 默认 medium
@@ -450,6 +462,28 @@ namespace CuRmlGUI.Render
             else if (t.Length > 1 && (t[t.Length - 1] == 'p' || t[t.Length - 1] == 'x')) return false; // em/rem/% 等
             return float.TryParse(t, System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out v);
+        }
+
+        /// <summary>看起来像「长度」的 token（px 以外的单位 / 纯数字）：用来识别
+        /// <c>2em</c>、<c>50%</c> 这类<b>不是颜色</b>的 outline 宽度 token，避免被当成颜色。
+        /// 纯 px 由 <see cref="TryParsePx"/> 走正常宽度路径，这里不含 px。</summary>
+        private static bool LooksLikeLength(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return false;
+            string t = s.Trim();
+            if (t.Length == 0) return false;
+            // 纯数字（"2"）也是长度（无单位 → CSS 里非法，但按长度处理并告警）。
+            if (float.TryParse(t, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out _)) return true;
+            string l = t.ToLowerInvariant();
+            string[] units =
+            {
+                "em", "rem", "%", "pt", "pc", "cm", "mm", "in", "q",
+                "vw", "vh", "vmin", "vmax", "ch", "ex",
+            };
+            foreach (string u in units)
+                if (l.EndsWith(u, StringComparison.Ordinal)) return true;
+            return false;
         }
 
         /// <summary>在顶层（括号/括号/字符串/注释之外）按分隔符切分；去除空白 token。</summary>

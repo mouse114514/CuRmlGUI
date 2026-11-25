@@ -12,6 +12,12 @@ $root  = Split-Path -Parent $PSScriptRoot
 $bin   = Join-Path $root "bin\$Config"
 $native = Join-Path $root "native\out\$Config\WebGUINative.dll"
 
+# 版本从 csproj 读（CuRmlGUI-<Version>.zip），避免与 CuRmlGuiPlugin.Version / csproj 脱节。
+$ver = "0.0.0"
+$verMatch = Select-String -Path (Join-Path $root "CuRmlGUI.csproj") -Pattern '<Version>(.*?)</Version>'
+if ($verMatch) { $ver = $verMatch.Matches[0].Groups[1].Value.Trim() }
+if ([string]::IsNullOrWhiteSpace($ver)) { $ver = "0.0.0" }
+
 $managed = Join-Path $bin "CuRmlGUI.dll"
 if (-not (Test-Path $managed)) { throw "Missing $managed. Build managed first." }
 if (-not (Test-Path $native))  { throw "Missing $native. Build native first." }
@@ -44,8 +50,12 @@ foreach ($doc in @("README.md", "LICENSE")) {
     if (Test-Path $dp) { Copy-Item $dp (Join-Path $stage $doc) -Force }
 }
 
+# 消费端示例（CuUiSkin）—— 存在才带，避免发布包缺 demo。
+$skin = Join-Path $root "samples\CuUiSkin\bin\$Config\CuUiSkin.dll"
+if (Test-Path $skin) { Copy-Item $skin (Join-Path $stage "CuUiSkin.dll") -Force }
+
 # Zip
-$zip = Join-Path $root "$OutDir\CuRmlGUI-0.1.0.zip"
+$zip = Join-Path $root "$OutDir\CuRmlGUI-$ver.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
 Compress-Archive -Path $stage -DestinationPath $zip -CompressionLevel Optimal
 

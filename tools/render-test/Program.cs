@@ -152,6 +152,11 @@ namespace CuRmlGUI.RenderTest
                 return 3;
             }
 
+            // 与 WebGuiView 一致：合成器是 flipY（bottom-up），告诉核心 box-shadow 的 y 偏移要取反。
+            // 必须与合成器的 flipY 一致（flip 参数），否则 box-shadow 的 y 偏移会反掉。
+            // 这样 --flip 的主场景输出也覆盖「翻转后的阴影」这条路径。
+            NativeMethods.wg_set_flip_y(s_ctx, flip ? 1 : 0);
+
             NativeMethods.wg_set_render_callbacks(s_ctx, IntPtr.Zero,
                 s_draw, s_create, s_destroy, s_generate, s_scissor);
             NativeMethods.wg_set_layer_callbacks(s_ctx, IntPtr.Zero,

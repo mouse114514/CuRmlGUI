@@ -42,12 +42,14 @@ namespace CuUiSkin
                 float half = world.halfHeight;
                 Vector3 p = body.transform.position;
 
-                // 普通层底部是 -halfHeight + 3.1 之外；第 10 层是最深处，判定反过来。
+                // 普通层底部是 -halfHeight + 3.1 之外；第 10 层是最深处，判定反过来（y > halfHeight - 5）。
+                // 第 10 层用 half - 4（> half - 5，留 1px 余量）；原代码 half-6 / half-5.5 都
+                // 低于阈值，F8/F7 都不弹 SaveMenu。
                 float y;
                 if (toBottom)
-                    y = world.biomeDepth == 10 ? half - 6f : -half + 2f;
+                    y = world.biomeDepth == 10 ? half - 4f : -half + 2f;
                 else
-                    y = world.biomeDepth == 10 ? half - 5.5f : half - 20f;
+                    y = world.biomeDepth == 10 ? half - 4f : half - 20f;
 
                 var target = new Vector3(p.x, y, p.z);
 

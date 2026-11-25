@@ -37,6 +37,11 @@ namespace CuUiSkin
     <div id=""icoCont"" class=""ico""></div>
     <div id=""capSave"" class=""cap""><div id=""capSaveN"" class=""capn"">Save &amp; Exit</div><div id=""capSaveD"" class=""capd""><div id=""capSaveD0"">Save the run and</div><div id=""capSaveD1"">return to the main menu.</div><div id=""capSaveD2""></div></div></div>
     <div id=""capCont"" class=""cap""><div id=""capContN"" class=""capn"">Save &amp; Continue</div><div id=""capContD"" class=""capd""><div id=""capContD0"">Save the run and</div><div id=""capContD1"">keep descending.</div><div id=""capContD2""></div></div></div>
+    <div id=""bandTop"" class=""bandEdge""></div>
+    <div id=""bandBottom"" class=""bandEdge""></div>
+    <div id=""bandLeft"" class=""bandEdge""></div>
+    <div id=""bandRight"" class=""bandEdge""></div>
+    <div id=""layerTitle""></div>
   </div>
 </body>
 </rml>";

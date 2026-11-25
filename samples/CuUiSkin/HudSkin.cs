@@ -587,16 +587,22 @@ namespace CuUiSkin
                 else
                 {
                     m.Native = child;                    // 重建后是别的 GameObject
+                    m.Rect = null;                       // 重建后位置可能变 → 强制重算一次几何
                 }
 
                 if (!_view.HasElement(id)) _view.CreateElement(null, "div", id, "moodTile");
 
-                m.Rect = null;                            // 强制重算几何（重建后位置可能变）
                 Place(m);
 
-                // 原版在 woundView 打开且 showSideMoodles 为假时会 disable 底板 → 同步隐藏
-                SyncVisible(id, child, ref m.Shown);
-                _view.SetElementProperty(id, "display", bg != null && bg.enabled ? "" : "none");
+                // 原版在 woundView 打开且 showSideMoodles 为假时会 disable 底板 → 同步隐藏。
+                // 单一判据：bg.enabled（原版就是靠它显隐）。display 只在目标值变化时写，
+                // 用 m.Shown 做缓存 —— 每帧不再重复样式重算 + RequestRender。
+                bool show = bg != null && bg.enabled;
+                if (show != m.Shown)
+                {
+                    m.Shown = show;
+                    _view.SetElementProperty(id, "display", show ? "" : "none");
+                }
             }
 
             // 删除已经消失的 moodle 的玻璃块。

@@ -192,7 +192,10 @@ namespace CuRmlGUI.Render
         private SKCanvas _clipMaskCanvas;
         private SKImage _clipMaskImage;   // FromPixels 缓存（共享位图，不拷贝）；遮罩变更时失效
         private SKPath _clipMaskPath;     // 单次 Set 的遮罩几何（可直接用 ClipPath，省掉分层+DstIn）
-        private ulong _clipMaskPathHash;  // 路径点哈希（局部更新用：同形状每帧给同样的值）
+        // 任意 op（Set/SetInverse/Intersect）的遮罩几何哈希（op + 路径点）。局部更新判断必须用它：
+        // _clipMaskPath 只在 op=0（Set）时非 null，SetInverse/Intersect 的遮罩几何变化若只靠
+        // _clipMaskPath 的哈希会被判定为“没变”（顶点/变换/scissor 都不动时），渲染遍被跳过。
+        private ulong _clipMaskGeoHash;
         private bool _maskedByPath;       // 当前 BeginMaskedDraw 是否使用了 ClipPath
 
         // ---- 性能统计（诊断用；TakeStats 读取后清零）----
@@ -474,7 +477,7 @@ namespace CuRmlGUI.Render
             _clipMaskValid = false;
             _clipMaskPath?.Dispose();
             _clipMaskPath = null;
-            _clipMaskPathHash = 0;
+            _clipMaskGeoHash = 0;
             _dirty = true;
         }
 
@@ -766,7 +769,7 @@ namespace CuRmlGUI.Render
             {
                 _clipMaskPath?.Dispose();
                 _clipMaskPath = null;
-                _clipMaskPathHash = 0;
+                _clipMaskGeoHash = 0;
             }
             _dirty = true;
         }
@@ -809,6 +812,10 @@ namespace CuRmlGUI.Render
                     path.LineTo(v2.X + translateX, v2.Y + translateY);
                     path.Close();
                 }
+
+                // 任意 op 的遮罩几何都进哈希（op + 路径点）：SetInverse/Intersect 的几何变化
+                // 不能被判定为“没变”。op=0 另存 _clipMaskPathHash（供 ClipPath 优化）。
+                _clipMaskGeoHash = HashPath(HashFloat(0, operation), path);
 
                 using (var paint = new SKPaint { IsAntialias = true, Color = SKColors.White })
                 {
@@ -861,7 +868,6 @@ namespace CuRmlGUI.Render
                 if (operation == 0)
                 {
                     _clipMaskPath = path;
-                    _clipMaskPathHash = HashPath(0, path);
                     path = null;   // 所有权移交给字段
                 }
             }
@@ -1045,9 +1051,11 @@ namespace CuRmlGUI.Render
             h = HashFloat(h, _scissorEnabled ? _scissor.Left : -1f); h = HashFloat(h, _scissorEnabled ? _scissor.Top : -1f);
             h = HashFloat(h, _scissorEnabled ? _scissor.Right : -1f); h = HashFloat(h, _scissorEnabled ? _scissor.Bottom : -1f);
             h = HashFloat(h, _clipMaskEnabled ? 1f : 0f);
-            // 裁剪遮罩每帧都会被重新栅格化（同一个 `Set` 会给出同样的路径点），
-            // 所以用**路径本身**而不是计数器：计数器每帧递增，会让所有绘制都被判定为“变了”。
-            if (_clipMaskPath != null) { h ^= _clipMaskPathHash; h *= 1099511628211UL; }
+            // 裁剪遮罩每帧都会被重新栅格化（同一个 `Set`/`SetInverse`/`Intersect` 会给出同样的
+            // 路径点），所以用**路径 + op 本身**而不是计数器：计数器每帧递增，会让所有绘制都
+            // 被判定为“变了”。_clipMaskGeoHash 覆盖所有 op（含 SetInverse/Intersect —— 它们
+            // 的几何不进 _clipMaskPath，只有 _clipMaskGeoHash 才能捕获变化）。
+            if (_clipMaskEnabled) { h ^= _clipMaskGeoHash; h *= 1099511628211UL; }
 
             _curCmds.Add(new DrawCmd
             {
@@ -1866,12 +1874,12 @@ namespace CuRmlGUI.Render
         /// 只截取图层在 region 内的原始内容（**不**合成 backdrop）。
         /// 供 SaveLayerAsTexture 使用：官方按 scissor 截取当前图层，纹理尺寸 = 区域尺寸。
         /// </summary>
-        private SKImage GetRawRegionSnapshot(Layer layer, SKRect region, int padTo = 0)
+        private SKImage GetRawRegionSnapshot(Layer layer, SKRect region)
         {
             int lx = (int)Math.Round(region.Left), ly = (int)Math.Round(region.Top);
             int w = Math.Max(1, (int)Math.Round(region.Right - region.Left));
             int h = Math.Max(1, (int)Math.Round(region.Bottom - region.Top));
-            int outW = Math.Max(w, padTo), outH = Math.Max(h, padTo);
+            int outW = w, outH = h;
             var dst = new SKRect(0, 0, w, h);
             var src = new SKRect(lx, ly, lx + w, ly + h);
 
@@ -2209,6 +2217,7 @@ namespace CuRmlGUI.Render
             _clipMaskImage = null;
             _clipMaskPath?.Dispose();
             _clipMaskPath = null;
+            _clipMaskGeoHash = 0;
             _clipMaskCanvas?.Dispose();
             _clipMaskCanvas = null;
             _clipMaskBitmap?.Dispose();

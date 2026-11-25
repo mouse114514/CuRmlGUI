@@ -153,11 +153,14 @@ namespace CuRmlGUI
             _releaseShaderFn = OnReleaseShader;
 
             _ctx = NativeMethods.wg_context_create(width, height, dpiScale <= 0f ? 1f : dpiScale);
+            if (_ctx == IntPtr.Zero)
+            {
+                _compositor?.Dispose();
+                throw new InvalidOperationException("wg_context_create failed (see native log).");
+            }
             _dpiScale = dpiScale <= 0f ? 1f : dpiScale;
             // 本后端的合成器是 flipY（Unity bottom-up），告诉核心：box-shadow 的 y 偏移要取反。
             NativeMethods.wg_set_flip_y(_ctx, 1);
-            if (_ctx == IntPtr.Zero)
-                throw new InvalidOperationException("wg_context_create failed (see native log).");
 
             NativeMethods.wg_set_render_callbacks(
                 _ctx, IntPtr.Zero,
@@ -432,6 +435,12 @@ select selectbox option:hover {
         /// <summary>
         /// 注册一张「内存里的纹理」，供 CSS 里 <c>decorator: image("&lt;source&gt;")</c> 直接引用。
         /// 走这条路就**不读文件、不解码 PNG**，避免游戏内解码器差异（实测某些 PNG 在 Unity 里解码返回 null）。
+        ///
+        /// <para><b>重载文档后需重新注册</b>：文档重载（<see cref="LoadDocument"/>）会触发 RmlUi
+        /// <c>UnloadAllDocuments</c>，对每个已加载的纹理调用 ReleaseTexture（本类在
+        /// <see cref="OnDestroyTexture"/> 里把它从登记表清掉）—— 登记过的句柄随之失效。
+        /// 所以「重载文档 + 内嵌图标」的消费端必须在重载后重新调用本方法。同一
+        /// <paramref name="source"/> 重复注册时，旧的纹理会被销毁（不泄漏）。</para>
         /// </summary>
         /// <param name="source">元素引用的源名（例如 <c>icon:return</c>，不含空格即可不加引号）。</param>
         /// <param name="width">宽（像素）。</param>
@@ -441,6 +450,13 @@ select selectbox option:hover {
         {
             ThrowIfDisposed();
             if (string.IsNullOrEmpty(source) || rgbaStraight == null) return false;
+
+            // 同一 source 重复注册：先销毁旧纹理，避免每次重注册都漏一张。
+            if (_registeredTextures.TryGetValue(source, out var old))
+            {
+                _compositor.DestroyTexture(old.Handle);
+                _registeredTextures.Remove(source);
+            }
 
             ulong handle = _compositor.CreateTextureFromBytes(
                 (ulong)_nextRegisteredTextureId++, rgbaStraight, width, height);
@@ -999,8 +1015,26 @@ select selectbox option:hover {
 
         private void OnDestroyTexture(IntPtr user, UIntPtr texture)
         {
-            try { _compositor.DestroyTexture((ulong)texture); }
+            try
+            {
+                ulong h = (ulong)texture;
+                // 文档重载（UnloadAllDocuments）会释放每个已加载的纹理。这里把登记表里
+                // 对应句柄的条目清掉，否则下次 LoadDocument 的 OnLoadTexture 会返回
+                // 已被 DestroyTexture 移除的死句柄 → 图标/装饰图变白色无纹理块（A3）。
+                RemoveRegisteredByHandle(h);
+                _compositor.DestroyTexture(h);
+            }
             catch (Exception e) { Debug.LogError("[CuRmlGUI] DestroyTexture failed: " + e); }
+        }
+
+        /// <summary>从 <see cref="_registeredTextures"/> 里删掉句柄 <paramref name="handle"/> 的条目
+        /// （没有则无操作）。表很小（几张图标），线性扫描足够。</summary>
+        private void RemoveRegisteredByHandle(ulong handle)
+        {
+            string key = null;
+            foreach (var kv in _registeredTextures)
+                if (kv.Value.Handle == handle) { key = kv.Key; break; }
+            if (key != null) _registeredTextures.Remove(key);
         }
 
         private void OnGenerateTexture(IntPtr user, UIntPtr texture, int width, int height)
