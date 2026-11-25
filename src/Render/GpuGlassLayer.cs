@@ -55,13 +55,13 @@ namespace CuRmlGUI.Render
 
             // 液态档位的形状签名（任一变化都要重建网格）
             public GlassMode Mode;
-            public float Thickness, Index, Strength, Rim, Disp, Shadow, LensK;
+            public float Thickness, Index, Strength, Rim, Disp, Shadow, LensK, LensExponent;
             public GlassRefraction.GlassLensMode LensMode;
 
             public bool Matches(Rect r, int sw, int sh, int radius, float refraction,
                                 GlassMode mode, float thickness, float index, float strength,
                                 float rim, float disp, float shadow, float lensK,
-                                GlassRefraction.GlassLensMode lensMode)
+                                GlassRefraction.GlassLensMode lensMode, float lensExponent)
                 => Built
                    && Rect == r
                    && ScreenW == sw && ScreenH == sh
@@ -74,7 +74,8 @@ namespace CuRmlGUI.Render
                    && FloatsEqual(Disp, disp)
                    && FloatsEqual(Shadow, shadow)
                    && FloatsEqual(LensK, lensK)
-                   && LensMode == lensMode;
+                   && LensMode == lensMode
+                   && FloatsEqual(LensExponent, lensExponent);
 
             private bool RadiiEqual(int radius, float refraction)
                 => Radius == radius && Mathf.Abs(Refraction - refraction) < 0.01f;
@@ -166,6 +167,15 @@ namespace CuRmlGUI.Render
         /// <summary>液态档的<b>透镜模式</b>：凸透镜（中心放大，默认）或凹透镜（中心缩小）。
         /// 仅当 <see cref="LensStrength"/> &gt; 0 时生效，否则走 ReGlass 边缘折射。</summary>
         public GlassRefraction.GlassLensMode LensMode { get; set; } = GlassRefraction.GlassLensMode.Convex;
+
+        /// <summary>
+        /// 液态档的<b>透镜边缘压缩指数</b> <c>p</c>（<c>s = 1 ∓ k·dr^p</c>，默认
+        /// <see cref="GlassRefraction.DefaultLensExponent"/> 0.15）。
+        /// <para>中心放大 <c>1/(1−k)</c> 只由 <see cref="LensStrength"/> 决定、与 <c>p</c> 无关；
+        /// <c>p</c> 越小边缘压缩越强、越集中在轮廓附近成<b>一条缝</b>（球体轮廓），
+        /// <c>p→1</c> 越接近「边缘逐渐恢复的小山包」。</para>
+        /// </summary>
+        public float LensExponent { get; set; } = GlassRefraction.DefaultLensExponent;
 
         /// <summary>
         /// 液态档的菲涅尔高光边强度（ReGlass <c>defaultRefFresnelFactor / 100</c> = 0.20）。
@@ -419,9 +429,10 @@ namespace CuRmlGUI.Render
                 float shadow = liquid ? Mathf.Clamp01(ShadowStrength) : 0f;
                 float lensK = liquid ? Mathf.Max(0f, LensStrength) : 0f;
                 GlassRefraction.GlassLensMode lensMode = liquid ? LensMode : GlassRefraction.GlassLensMode.Convex;
+                float lensExp = liquid ? Mathf.Max(0.001f, LensExponent) : GlassRefraction.DefaultLensExponent;
 
                 if (p.Matches(rect, sw, sh, radius, refraction, Mode, thickness, index, strength,
-                              rim, disp, shadow, lensK, lensMode))
+                              rim, disp, shadow, lensK, lensMode, lensExp))
                     continue;
 
                 if (liquid)
@@ -432,7 +443,7 @@ namespace CuRmlGUI.Render
                     GlassMeshBuilder.BuildLiquid(_scratch, rect.x, rect.y, rect.width, rect.height,
                         radius, thickness, index, sw, sh,
                         dispersion: disp, fresnelFactor: rim, strength: strength,
-                        lensK: lensK, lensMode: lensMode);
+                        lensK: lensK, lensMode: lensMode, lensExponent: lensExp);
 
                     // 折射网格：只画中性（绿）通道的全彩采样 —— 这就是折射透镜本身。
                     // 色散（R/B 用不同 UV 各采一次）在「零自定义 shader + SrcAlpha 混合」下做不到：
@@ -470,6 +481,9 @@ namespace CuRmlGUI.Render
                 p.Rim = rim;
                 p.Disp = disp;
                 p.Shadow = shadow;
+                p.LensK = lensK;
+                p.LensMode = lensMode;
+                p.LensExponent = lensExp;
                 p.Built = true;
             }
         }

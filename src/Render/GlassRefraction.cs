@@ -59,6 +59,15 @@ namespace CuRmlGUI.Render
         /// <summary>凹透镜默认强度。中心缩小 <c>1/(1+k)</c> 倍；0.25 ≈ 0.8 倍。</summary>
         public const float DefaultConcaveK = 0.25f;
 
+        /// <summary>
+        /// 透镜<b>边缘压缩指数</b> <c>p</c>（<c>s = 1 ∓ k·dr^p</c>）。
+        /// <para><c>p = 1</c> 是线性（边缘逐渐恢复到正常大小 = 小山包）；<c>p &lt; 1</c> 越小
+        /// 边缘压缩越强、越集中在轮廓附近成<b>一条缝</b>（球体轮廓），中心放大 <c>1/(1−k)</c>
+        /// 只由 <c>k</c> 决定、与 <c>p</c> 无关。0.15 的边缘几乎压成一条细缝，
+        /// 对齐原版 ReGlass 的观感（实测 p=0.15/0.25 边缘成缝、p=0.35 还太宽）。</para>
+        /// </summary>
+        public const float DefaultLensExponent = 0.15f;
+
         // ------------------------------------------------------------------ ReGlass 默认值
         // 全部来自 ReGlassConfig / ReGlassSettingsIO（默认配置，未覆盖），不是随手挑的数。
         // 注意：DefaultStrength / DefaultIndex / DefaultShadowFactor 是**本库**的出厂默认，
@@ -267,14 +276,14 @@ namespace CuRmlGUI.Render
         /// <summary>液态折射的<b>透镜模式</b>：凸透镜（中心放大）或凹透镜（中心缩小）。</summary>
         public enum GlassLensMode
         {
-            /// <summary>凸透镜：中心放大、边缘无缝（放大镜，<c>s=1−k·dr</c>）。</summary>
+            /// <summary>凸透镜：中心放大、边缘无缝（放大镜，<c>s=1−k·dr^p</c>）。</summary>
             Convex,
-            /// <summary>凹透镜：中心缩小、边缘放大（<c>s=1+k·dr</c>）。</summary>
+            /// <summary>凹透镜：中心缩小、边缘放大（<c>s=1+k·dr^p</c>）。</summary>
             Concave,
         }
 
         /// <summary>
-        /// <b>径向透镜位移</b>（球面：中心放大/缩小、边缘压缩极限、轮廓无缝）——
+        /// <b>径向透镜位移</b>（球面：中心放大/缩小、边缘压缩成一条缝、轮廓无缝）——
         /// 替代 ReGlass 的「边缘折射」。
         ///
         /// <para>ReGlass 的 <see cref="EdgeDisplacement"/> 是<b>玻璃板边缘折射</b>：位移沿法线、
@@ -282,8 +291,8 @@ namespace CuRmlGUI.Render
         /// 实测观感是「<b>边缘放大、中心正常</b>」（放大镜反过来了），用户据此指出方向错误。</para>
         ///
         /// <para>透镜（球面）应该<b>中心成像、边缘压扁</b>：面板内一点 <c>p</c>（中心 <c>c</c>），
-        /// 采样压缩系数 <c>s = 1 ∓ k·sqrt(dr)</c>（<c>dr</c> = <c>p</c> 到<b>最近轮廓</b>的 SDF 深度
-        /// 除以面板中心深度，0 = 轮廓上，1 = 中心；凸取 −、凹取 +）：
+        /// 采样压缩系数 <c>s = 1 ∓ k·dr^p</c>（<c>dr</c> = <c>p</c> 到<b>最近轮廓</b>的 SDF 深度
+        /// 除以面板中心深度，0 = 轮廓上，1 = 中心；凸取 −、凹取 +；<c>p</c> = <see cref="DefaultLensExponent"/>）：
         /// <list type="bullet">
         /// <item><b>凸透镜</b>（<see cref="GlassLensMode.Convex"/>）：中心 <c>s = 1−k</c>，
         /// 采样点 <c>q = c + (p−c)·s</c> 更靠中心 → 中心区域显示<b>放大</b>的背景
@@ -291,10 +300,10 @@ namespace CuRmlGUI.Render
         /// <item><b>凹透镜</b>（<see cref="GlassLensMode.Concave"/>）：中心 <c>s = 1+k</c>，
         /// 中心区域显示<b>缩小</b>的背景（<c>1/(1+k)</c> 倍），边缘相对放大。</item>
         /// </list>
-        /// <b>关键：<c>sqrt(dr)</c> 的导数在边缘 <c>dr→0</c> 时 → ∞</b> —— 放大率
-        /// <c>|dq/dp|</c> 在轮廓处发散，边缘被<b>压缩到极限</b>（像球体轮廓），而不是像
-        /// <c>s=1−k·dr</c>（线性）那样「边缘逐渐恢复到正常大小的小山包」。轮廓 <c>dr=0 → s=1</c>
-        /// 仍<b>无缝</b>过渡到面板外的背景（无跳变）。</para>
+        /// <b>关键：<c>dr^p</c>（p&lt;1）的导数在边缘 <c>dr→0</c> 时 → ∞</b> —— 放大率
+        /// <c>|dq/dp|</c> 在轮廓处发散，边缘被<b>压缩到极限</b>（成一条细缝，像球体轮廓），
+        /// 而不是像 <c>s=1−k·dr</c>（线性，p=1）那样「边缘逐渐恢复到正常大小的小山包」。
+        /// 轮廓 <c>dr=0 → s=1</c> 仍<b>无缝</b>过渡到面板外的背景（无跳变）。</para>
         /// </summary>
         /// <param name="px">点 X（屏幕像素，y 向下）。</param>
         /// <param name="py">点 Y。</param>
@@ -304,12 +313,15 @@ namespace CuRmlGUI.Render
         /// <param name="maxDepthPx">面板中心到最近轮廓的深度（像素，&gt;0）。</param>
         /// <param name="k">透镜强度（0~1；0.45 ≈ 凸透镜中心放大 1.82 倍 / 凹透镜中心缩小 0.69 倍）。</param>
         /// <param name="mode">凸透镜 / 凹透镜。</param>
+        /// <param name="lensExponent">边缘压缩指数 <c>p</c>（&gt;0；越小边缘压缩越强成一条缝，
+        /// 见 <see cref="DefaultLensExponent"/>）。</param>
         /// <param name="ox">输出：采样点 X 偏移。</param>
         /// <param name="oy">输出：采样点 Y 偏移。</param>
         public static void RadialLensDisplacement(
             float px, float py, float cx, float cy,
             float depthPx, float maxDepthPx, float k, GlassLensMode mode,
-            out float ox, out float oy)
+            out float ox, out float oy,
+            float lensExponent = DefaultLensExponent)
         {
             ox = 0f;
             oy = 0f;
@@ -319,10 +331,11 @@ namespace CuRmlGUI.Render
             if (dr < 0f) dr = 0f;
             if (dr > 1f) dr = 1f;
 
-            // sqrt(dr)：中心 dr=1 → s=1−k（放大/缩小最多）；轮廓 dr=0 → s=1（无缝）。
-            // 导数在边缘 → ∞：边缘压缩到极限（球体轮廓），不是线性恢复的小山包。
-            float root = (float)Math.Sqrt(dr);
-            float s = mode == GlassLensMode.Convex ? (1f - k * root) : (1f + k * root);
+            // dr^p：中心 dr=1 → s=1−k（放大/缩小最多）；轮廓 dr=0 → s=1（无缝）。
+            // p<1 时导数在边缘 → ∞：边缘压缩到极限成一条缝（球体轮廓），
+            // 不是线性（p=1）恢复的小山包。中心放大只由 k 决定，与 p 无关。
+            float t = (float)Math.Pow(dr, lensExponent);
+            float s = mode == GlassLensMode.Convex ? (1f - k * t) : (1f + k * t);
             float m = s - 1f;
             float dx = px - cx, dy = py - cy;
             ox = dx * m;

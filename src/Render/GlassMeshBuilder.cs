@@ -159,7 +159,8 @@ namespace CuRmlGUI.Render
                                        float glareHardness = GlassRefraction.DefaultGlareHardness,
                                        float strength = GlassRefraction.DefaultStrength,
                                        float lensK = 0f,
-                                       GlassRefraction.GlassLensMode lensMode = GlassRefraction.GlassLensMode.Convex)
+                                       GlassRefraction.GlassLensMode lensMode = GlassRefraction.GlassLensMode.Convex,
+                                       float lensExponent = GlassRefraction.DefaultLensExponent)
         {
             mesh.Clear();
             mesh.HasDispersion = true;
@@ -192,7 +193,8 @@ namespace CuRmlGUI.Render
                             px, py, left, top, width, height, r, screenHeight, out float lnx, out float lny);
                         float depthPx = -glass * screenHeight;
                         GlassRefraction.RadialLensDisplacement(
-                            px, py, cx, cy, depthPx, maxDepth, lensK, lensMode, out ox, out oy);
+                            px, py, cx, cy, depthPx, maxDepth, lensK, lensMode, out ox, out oy,
+                            lensExponent);
                     }
                     else
                     {

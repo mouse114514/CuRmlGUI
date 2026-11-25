@@ -212,62 +212,65 @@ namespace CuRmlGUI.RenderTest
 
         /// <summary>
         /// <b>径向透镜实验</b>：把位移从「ReGlass 边缘折射（沿法线、大小∝到边缘距离）」
-        /// 换成「径向透镜（方向沿面板中心径向、中心成像、边缘无缝）」，凸 / 凹各渲染一档。
+        /// 换成「径向透镜（方向沿面板中心径向、中心成像、边缘压成一条缝）」，凸 / 凹各渲染一档。
         ///
         /// <para>模型：面板内一点 <c>p</c>（中心 <c>c</c>，SDF 深度 <c>depth</c>），采样压缩系数
-        /// <c>s = 1 ∓ k·(depth/maxDepth)</c>（凸 − / 凹 +），采样点 <c>q = c + (p−c)·s</c>。
-        /// 凸：中心 <c>s=1−k</c>（放大）；凹：中心 <c>s=1+k</c>（缩小）；轮廓 <c>s=1</c>（无缝）。</para>
+        /// <c>s = 1 ∓ k·(depth/maxDepth)^p</c>（凸 − / 凹 +，<c>p</c> = 库默认
+        /// <see cref="GlassRefraction.DefaultLensExponent"/>），采样点 <c>q = c + (p−c)·s</c>。
+        /// 凸：中心 <c>s=1−k</c>（放大）；凹：中心 <c>s=1+k</c>（缩小）；轮廓 <c>s=1</c>（无缝）；
+        /// <c>p&lt;1</c> 时边缘压缩极限成一条缝（球体轮廓）。</para>
         ///
-        /// <para>输出 <c>lg-lens-{convex|concave}-k{k×100}.png</c>，找「中心放大 / 中心缩小」的
-        /// 透镜观感，对照 <c>rect-inward</c>（当前边缘折射 = 梯形/边缘放大）。</para>
+        /// <para>输出 <c>lg-sph-final-{convex|concave}.png</c>（库默认参数），对照
+        /// <c>rect-inward</c>（当前边缘折射 = 梯形/边缘放大）。</para>
         /// </summary>
         public static int RunLens()
         {
-            Console.WriteLine("\n=== LiquidGlassPreview / 径向透镜实验（凸/凹） ===");
+            Console.WriteLine("\n=== LiquidGlassPreview / 径向透镜实验（凸/凹，库默认 p） ===");
             byte[] scene = MakeScene(W, H);
             SavePng(scene, "lg-lens-scene.png");
 
             const float left = 400f, top = 150f, width = 480f, height = 420f, radius = 210f;
-            float[] ks = { 0.35f, 0.45f, 0.55f };
+            float p = GlassRefraction.DefaultLensExponent;   // 0.15，库默认边缘压缩指数
 
             foreach (GlassRefraction.GlassLensMode mode in new[]
             {
                 GlassRefraction.GlassLensMode.Convex, GlassRefraction.GlassLensMode.Concave
             })
             {
-                string modeName = mode == GlassRefraction.GlassLensMode.Convex ? "convex" : "concave";
-                foreach (float k in ks)
-                {
-                    byte[] composite = (byte[])scene.Clone();
+                float k = mode == GlassRefraction.GlassLensMode.Convex
+                    ? GlassRefraction.DefaultConvexK
+                    : GlassRefraction.DefaultConcaveK;
 
-                    var shadowMesh = new GlassMesh();
-                    GlassMeshBuilder.BuildShadow(shadowMesh, left, top, width, height, radius,
-                        GlassRefraction.DefaultShadowExpand, GlassRefraction.DefaultShadowFactor,
-                        GlassRefraction.DefaultShadowOffsetY, W, H);
-                    Rasterize(shadowMesh, shadowMesh.Uvs, scene, Pass.Darken, composite);
+                byte[] composite = (byte[])scene.Clone();
+                var shadowMesh = new GlassMesh();
+                GlassMeshBuilder.BuildShadow(shadowMesh, left, top, width, height, radius,
+                    GlassRefraction.DefaultShadowExpand, GlassRefraction.DefaultShadowFactor,
+                    GlassRefraction.DefaultShadowOffsetY, W, H);
+                Rasterize(shadowMesh, shadowMesh.Uvs, scene, Pass.Darken, composite);
 
-                    var mesh = new GlassMesh();
-                    GlassMeshBuilder.BuildLiquid(mesh, left, top, width, height, radius,
-                        0f, GlassRefraction.DefaultIndex, W, H,
-                        dispersion: GlassRefraction.DefaultDispersion,
-                        fresnelFactor: 0f, strength: GlassRefraction.DefaultStrength,
-                        lensK: k, lensMode: mode);
+                var mesh = new GlassMesh();
+                GlassMeshBuilder.BuildLiquid(mesh, left, top, width, height, radius,
+                    0f, GlassRefraction.DefaultIndex, W, H,
+                    dispersion: GlassRefraction.DefaultDispersion,
+                    fresnelFactor: 0f, strength: GlassRefraction.DefaultStrength,
+                    lensK: k, lensMode: mode, lensExponent: p);
 
-                    var lensUvs = RadialLensUvs(mesh, left, top, width, height, k, mode);
-                    Rasterize(mesh, lensUvs, scene, Pass.Full, composite);
+                var lensUvs = SphereUvs(mesh, left, top, width, height, k, mode, p);
+                Rasterize(mesh, lensUvs, scene, Pass.Full, composite);
 
-                    SavePng(composite, "lg-lens-" + modeName + "-k" + (int)Math.Round(k * 100f) + ".png");
-                }
+                string name = mode == GlassRefraction.GlassLensMode.Convex ? "convex" : "concave";
+                SavePng(composite, "lg-sph-final-" + name + ".png");
             }
 
-            Console.WriteLine("  lens matrix written: convex/concave x k {15,25,35}");
+            Console.WriteLine("  sphere final written: convex(k=0.45)/concave(k=0.25) x p=0.15");
             return 0;
         }
 
-        /// <summary>把网格 UV 换成径向透镜位移（球面：中心成像、边缘压缩极限、轮廓无缝）。</summary>
-        private static List<float> RadialLensUvs(GlassMesh mesh,
+        /// <summary>球体 UV：s = 1 ∓ k·dr^p（走库 <see cref="GlassRefraction.RadialLensDisplacement"/>，
+        /// <c>p</c> 控制边缘压缩锐度，越小越压成一条缝）。</summary>
+        private static List<float> SphereUvs(GlassMesh mesh,
             float left, float top, float width, float height, float k,
-            GlassRefraction.GlassLensMode mode)
+            GlassRefraction.GlassLensMode mode, float p)
         {
             float cx = left + width * 0.5f, cy = top + height * 0.5f;
             float maxDepth = Math.Min(width, height) * 0.5f;
@@ -281,7 +284,7 @@ namespace CuRmlGUI.RenderTest
                     px, py, left, top, width, height, r, H, out float lnx, out float lny);
                 float depthPx = -glass * H;
                 GlassRefraction.RadialLensDisplacement(
-                    px, py, cx, cy, depthPx, maxDepth, k, mode, out float ox, out float oy);
+                    px, py, cx, cy, depthPx, maxDepth, k, mode, out float ox, out float oy, p);
                 uvs.Add((px + ox) / W);
                 uvs.Add((py + oy) / H);
             }
