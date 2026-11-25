@@ -53,8 +53,9 @@ namespace CuRmlGUI.Render
         /// </summary>
         public const float DefaultLensK = 0f;
 
-        /// <summary>凸透镜默认强度。中心放大 <c>1/(1−k)</c> 倍；0.45 ≈ 1.82 倍。</summary>
-        public const float DefaultConvexK = 0.45f;
+        /// <summary>凸透镜默认强度。中心放大 <c>1/(1−k)</c> 倍；0.30 ≈ 1.43 倍。
+        /// <para>用户实测：0.25（1.33×）太小、0.45（1.82×）太大，0.30 是平衡点。</para></summary>
+        public const float DefaultConvexK = 0.30f;
 
         /// <summary>凹透镜默认强度。中心缩小 <c>1/(1+k)</c> 倍；0.25 ≈ 0.8 倍。</summary>
         public const float DefaultConcaveK = 0.25f;
@@ -63,10 +64,12 @@ namespace CuRmlGUI.Render
         /// 透镜<b>边缘压缩指数</b> <c>p</c>（<c>s = 1 ∓ k·dr^p</c>）。
         /// <para><c>p = 1</c> 是线性（边缘逐渐恢复到正常大小 = 小山包）；<c>p &lt; 1</c> 越小
         /// 边缘压缩越强、越集中在轮廓附近成<b>一条缝</b>（球体轮廓），中心放大 <c>1/(1−k)</c>
-        /// 只由 <c>k</c> 决定、与 <c>p</c> 无关。0.15 的边缘几乎压成一条细缝，
-        /// 对齐原版 ReGlass 的观感（实测 p=0.15/0.25 边缘成缝、p=0.35 还太宽）。</para>
+        /// 只由 <c>k</c> 决定、与 <c>p</c> 无关。0.22 的边缘压成一条<b>可见</b>的细缝
+        /// （半峰压缩约 7px 宽，双线性滤波后仍清晰），对齐原版 ReGlass 观感。</para>
+        /// <para><b>实测校正</b>：0.15 太尖（压缩集中在 &lt;1px 亚像素带，被双线性抹平，游戏里
+        /// 看不见缝）；0.5（sqrt）太宽（半峰约 52px，像小山包不是球）；0.22 是平衡点。</para>
         /// </summary>
-        public const float DefaultLensExponent = 0.15f;
+        public const float DefaultLensExponent = 0.22f;
 
         // ------------------------------------------------------------------ ReGlass 默认值
         // 全部来自 ReGlassConfig / ReGlassSettingsIO（默认配置，未覆盖），不是随手挑的数。
@@ -296,7 +299,7 @@ namespace CuRmlGUI.Render
         /// <list type="bullet">
         /// <item><b>凸透镜</b>（<see cref="GlassLensMode.Convex"/>）：中心 <c>s = 1−k</c>，
         /// 采样点 <c>q = c + (p−c)·s</c> 更靠中心 → 中心区域显示<b>放大</b>的背景
-        /// （<c>1/(1−k)</c> 倍，k=0.45 ≈ 1.82 倍）。</item>
+        /// （<c>1/(1−k)</c> 倍，k=0.30 ≈ 1.43 倍）。</item>
         /// <item><b>凹透镜</b>（<see cref="GlassLensMode.Concave"/>）：中心 <c>s = 1+k</c>，
         /// 中心区域显示<b>缩小</b>的背景（<c>1/(1+k)</c> 倍），边缘相对放大。</item>
         /// </list>
@@ -311,7 +314,7 @@ namespace CuRmlGUI.Render
         /// <param name="cy">面板中心 Y。</param>
         /// <param name="depthPx">该点到最近轮廓的深度（像素，0 = 轮廓上，中心最大）。</param>
         /// <param name="maxDepthPx">面板中心到最近轮廓的深度（像素，&gt;0）。</param>
-        /// <param name="k">透镜强度（0~1；0.45 ≈ 凸透镜中心放大 1.82 倍 / 凹透镜中心缩小 0.69 倍）。</param>
+        /// <param name="k">透镜强度（0~1；0.30 ≈ 凸透镜中心放大 1.43 倍 / 凹透镜中心缩小 0.77 倍）。</param>
         /// <param name="mode">凸透镜 / 凹透镜。</param>
         /// <param name="lensExponent">边缘压缩指数 <c>p</c>（&gt;0；越小边缘压缩越强成一条缝，
         /// 见 <see cref="DefaultLensExponent"/>）。</param>
