@@ -56,10 +56,12 @@ namespace CuRmlGUI.Render
             // 液态档位的形状签名（任一变化都要重建网格）
             public GlassMode Mode;
             public float Thickness, Index, Strength, Rim, Disp, Shadow, LensK;
+            public GlassRefraction.GlassLensMode LensMode;
 
             public bool Matches(Rect r, int sw, int sh, int radius, float refraction,
                                 GlassMode mode, float thickness, float index, float strength,
-                                float rim, float disp, float shadow, float lensK)
+                                float rim, float disp, float shadow, float lensK,
+                                GlassRefraction.GlassLensMode lensMode)
                 => Built
                    && Rect == r
                    && ScreenW == sw && ScreenH == sh
@@ -71,7 +73,8 @@ namespace CuRmlGUI.Render
                    && FloatsEqual(Rim, rim)
                    && FloatsEqual(Disp, disp)
                    && FloatsEqual(Shadow, shadow)
-                   && FloatsEqual(LensK, lensK);
+                   && FloatsEqual(LensK, lensK)
+                   && LensMode == lensMode;
 
             private bool RadiiEqual(int radius, float refraction)
                 => Radius == radius && Mathf.Abs(Refraction - refraction) < 0.01f;
@@ -150,14 +153,19 @@ namespace CuRmlGUI.Render
         public float RefractionStrength { get; set; } = GlassRefraction.DefaultStrength;
 
         /// <summary>
-        /// 液态档的<b>凸透镜强度</b>（径向凸透镜，中心放大、边缘无缝）。
+        /// 液态档的<b>透镜强度</b>（径向透镜，中心放大/缩小、边缘无缝）。
         ///
         /// <para><b>默认 0 = 关</b>（用 ReGlass 的边缘折射公式，见 <see cref="RefractionStrength"/>）。
         /// 用户实测 ReGlass 边缘折射是「<b>边缘放大、中心正常</b>」（放大镜反了），
-        /// 凸透镜应该<b>中心放大</b>。设 &gt;0（如 0.12）切换到径向凸透镜：
-        /// <c>s(r) = 1 − k·(1 − r/R)</c>，中心放大 <c>1/(1−k)</c> 倍、边缘无缝过渡。</para>
+        /// 透镜应该<b>中心成像</b>。设 &gt;0（如 <c>DefaultConvexK</c> 0.25）切换到径向透镜：
+        /// 凸透镜中心放大 <c>1/(1−k)</c> 倍、凹透镜中心缩小 <c>1/(1+k)</c> 倍，边缘无缝过渡。
+        /// 凸 / 凹由 <see cref="LensMode"/> 决定。</para>
         /// </summary>
-        public float LensStrength { get; set; } = GlassRefraction.DefaultLensK;
+        public float LensStrength { get; set; } = 0f;
+
+        /// <summary>液态档的<b>透镜模式</b>：凸透镜（中心放大，默认）或凹透镜（中心缩小）。
+        /// 仅当 <see cref="LensStrength"/> &gt; 0 时生效，否则走 ReGlass 边缘折射。</summary>
+        public GlassRefraction.GlassLensMode LensMode { get; set; } = GlassRefraction.GlassLensMode.Convex;
 
         /// <summary>
         /// 液态档的菲涅尔高光边强度（ReGlass <c>defaultRefFresnelFactor / 100</c> = 0.20）。
@@ -410,19 +418,21 @@ namespace CuRmlGUI.Render
                 float disp = liquid ? Mathf.Max(0f, RefractionDispersion) : 0f;
                 float shadow = liquid ? Mathf.Clamp01(ShadowStrength) : 0f;
                 float lensK = liquid ? Mathf.Max(0f, LensStrength) : 0f;
+                GlassRefraction.GlassLensMode lensMode = liquid ? LensMode : GlassRefraction.GlassLensMode.Convex;
 
                 if (p.Matches(rect, sw, sh, radius, refraction, Mode, thickness, index, strength,
-                              rim, disp, shadow, lensK))
+                              rim, disp, shadow, lensK, lensMode))
                     continue;
 
                 if (liquid)
                 {
                     // ReGlass 的 strength 是固定的 0.08 常数，位移在 ReGlassDisplacement 里
                     // 乘屏幕高转成像素 —— 这里直接传原始值，不要预先乘 sh。
-                    // lensK > 0 时改用径向凸透镜（中心放大、边缘无缝）。
+                    // lensK > 0 时改用径向透镜（凸/凹，中心成像、边缘无缝）。
                     GlassMeshBuilder.BuildLiquid(_scratch, rect.x, rect.y, rect.width, rect.height,
                         radius, thickness, index, sw, sh,
-                        dispersion: disp, fresnelFactor: rim, strength: strength, lensK: lensK);
+                        dispersion: disp, fresnelFactor: rim, strength: strength,
+                        lensK: lensK, lensMode: lensMode);
 
                     // 折射网格：只画中性（绿）通道的全彩采样 —— 这就是折射透镜本身。
                     // 色散（R/B 用不同 UV 各采一次）在「零自定义 shader + SrcAlpha 混合」下做不到：

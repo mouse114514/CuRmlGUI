@@ -26,7 +26,7 @@ namespace CuGlassProbe
     {
         public ManualLogSource Log;
 
-        private enum Kind { Plain, Frosted, Liquid }
+        private enum Kind { Plain, Frosted, Convex, Concave }
 
         private sealed class Panel
         {
@@ -43,15 +43,15 @@ namespace CuGlassProbe
         {
             new Panel { Kind = Kind.Plain,   Title = "1 PLAIN",   Left = 100f },
             new Panel { Kind = Kind.Frosted, Title = "2 FROSTED", Left = 720f },
-            new Panel { Kind = Kind.Liquid,  Title = "3 LIQUID",  Left = 1340f },
+            new Panel { Kind = Kind.Convex,  Title = "3 CONVEX",  Left = 300f },
+            new Panel { Kind = Kind.Concave, Title = "4 CONCAVE", Left = 800f },
         };
 
         private const float Top = 260f;
         private const float CardW = 480f;
         private const float CardH = 420f;
 
-        // 只看液态：跳过 PLAIN / FROSTED（用户要求「去掉其他的两个面板」），
-        // 只留一块纯折射的液态面板，便于集中观察折射本身。
+        // 只看液态：跳过 PLAIN / FROSTED，只留凸透镜 + 凹透镜两块对照（用户要求两套模式）。
         private const bool OnlyLiquid = true;
 
         private string _family = "Liberation Sans";
@@ -118,7 +118,8 @@ namespace CuGlassProbe
             for (int i = 0; i < _panels.Length; i++)
             {
                 Panel p = _panels[i];
-                if (OnlyLiquid && p.Kind != Kind.Liquid) continue;   // 只看液态：跳过纯样式 / 磨砂
+                bool liquid = p.Kind == Kind.Convex || p.Kind == Kind.Concave;
+                if (OnlyLiquid && !liquid) continue;   // 只看液态：跳过纯样式 / 磨砂，留凸+凹两块
                 try
                 {
                     var view = new WebGuiView(w, h, 1f);
@@ -131,7 +132,7 @@ namespace CuGlassProbe
                     {
                         var glass = view.EnableGpuGlass(
                             new[] { "card" },
-                            p.Kind == Kind.Liquid ? GlassMode.Liquid : GlassMode.Frosted);
+                            liquid ? GlassMode.Liquid : GlassMode.Frosted);
                         // 液态用胶囊形（圆角 = 短边一半，库默认 CapsuleRadius=true）：
                         // ReGlass 的面板是胶囊形，折射沿胶囊法线旋转，端部圆润凸起 = 「凸起的圆」。
                         // 矩形面板（CornerRadius=18）的中段法线纯垂直，地平线笔直下压、两端急折 = 梯形
@@ -139,11 +140,20 @@ namespace CuGlassProbe
                         glass.CapsuleRadius = true;
                         glass.CornerRadius = (int)(CardH / 2f);   // 胶囊：圆角 = 短边一半（210），与 CSS 圆角一致
                         glass.StaticSource = false;   // 每帧抓屏：面板背后是动态游戏画面
-                        // 用户要求：液态去掉白色 tint 与反光（菲涅尔高光边），只看纯折射。
-                        if (p.Kind == Kind.Liquid) glass.RimIntensity = 0f;
-                        // 凸透镜（中心放大、边缘无缝）：ReGlass 边缘折射实测是「边缘放大、中心正常」
-                        // （放大镜反了），凸透镜才是「凸起的圆」。k=0.12 → 中心放大 1.14 倍。
-                        if (p.Kind == Kind.Liquid) glass.LensStrength = 0.12f;
+                        if (liquid)
+                        {
+                            // 用户要求：液态去掉白色 tint 与反光（菲涅尔高光边），只看纯折射。
+                            glass.RimIntensity = 0f;
+                            // 两套透镜模式：凸透镜（中心放大）/ 凹透镜（中心缩小），
+                            // 边缘无缝。k=0.25：凸 ≈ 中心放大 1.33 倍，凹 ≈ 中心缩小 0.8 倍。
+                            // 凸透镜参数此前 0.12 太小，用户要求调大。
+                            glass.LensStrength = p.Kind == Kind.Convex
+                                ? GlassRefraction.DefaultConvexK
+                                : GlassRefraction.DefaultConcaveK;
+                            glass.LensMode = p.Kind == Kind.Convex
+                                ? GlassRefraction.GlassLensMode.Convex
+                                : GlassRefraction.GlassLensMode.Concave;
+                        }
                     }
 
                     p.View = view;
@@ -177,18 +187,19 @@ namespace CuGlassProbe
                 + "</div></body></rml>";
 
             // PLAIN 用不透明底色（不接 GPU 玻璃）；FROSTED 留半透明白让磨砂透出来；
-            // LIQUID 完全透明（无白色 tint），只看折射弯折。
+            // CONVEX/CONCAVE 完全透明（无白色 tint），只看折射弯折。
+            bool liquid = p.Kind == Kind.Convex || p.Kind == Kind.Concave;
             string bg = p.Kind == Kind.Plain
                 ? "background-color: rgba(38,46,66,0.92);"
-                : p.Kind == Kind.Liquid ? "" : "background-color: rgba(255,255,255,0.10);";
+                : liquid ? "" : "background-color: rgba(255,255,255,0.10);";
 
-            // LIQUID 去掉 1px 白边框（那是反光/高光边的一部分）。
-            string border = p.Kind == Kind.Liquid
+            // 液态去掉 1px 白边框（那是反光/高光边的一部分）。
+            string border = liquid
                 ? "" : " border-width: 1px; border-color: rgba(255,255,255,0.28);";
 
             // 液态卡片用胶囊形：圆角 = 短边一半（CardH/2 = 210px），与 GpuGlass 的
             // CapsuleRadius=true 一致，折射才能呈现「凸起的圆」（矩形=梯形）。
-            string radius = p.Kind == Kind.Liquid
+            string radius = liquid
                 ? Fmt(CardH / 2f) : "18px";
 
             css = "body { width: 100%; height: 100%; font-family: " + _family + "; color: #ffffff; }"

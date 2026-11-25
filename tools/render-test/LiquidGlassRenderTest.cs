@@ -169,7 +169,7 @@ namespace CuRmlGUI.RenderTest
         private static int RunLensChecks()
         {
             int failures = 0;
-            const float k = 0.12f;
+            const float k = 0.25f;   // 默认凸/凹强度（用户嫌 0.12 太小）
             float cx = PLeft + PWidth * 0.5f, cy = PTop + PHeight * 0.5f;
             float maxDepth = Math.Min(PWidth, PHeight) * 0.5f;
 
@@ -177,19 +177,17 @@ namespace CuRmlGUI.RenderTest
             var mesh = new GlassMesh();
             float thickness = GlassMeshBuilder.ResolveThickness(PWidth, PHeight, 0f);
             GlassMeshBuilder.BuildLiquid(mesh, PLeft, PTop, PWidth, PHeight, PRadius,
-                thickness, PIndex, W, H, strength: GlassRefraction.DefaultStrength, lensK: k);
+                thickness, PIndex, W, H, strength: GlassRefraction.DefaultStrength,
+                lensK: k, lensMode: GlassRefraction.GlassLensMode.Convex);
             byte[] g = (byte[])backdropRef().Clone();
             Rasterize(mesh, mesh.Uvs, backdropRef(), W, H, g);
 
-            // —— 中心：凸透镜必须「放大」—— 中心点采样到的是背景中更靠中心的点。
-            //    RadialLensDisplacement 在中心 (p=c) 时 q=c（恒等），所以直接用中心正下方
-            //    一个浅深度点验证：它应采样到「比自身更靠中心」的源 y。
-            //    面板中心正下方 depth 处，深度 = probe，采样压缩 s<1 → 源 y 更靠中心（更小）。
+            // —— 凸透镜：中心放大 ——
             const float probe = 8f;
             float px = cx, py = cy + probe;
             float depth = maxDepth - probe;   // 中心正下方 probe 处的 SDF 深度
             GlassRefraction.RadialLensDisplacement(px, py, cx, cy, depth, maxDepth, k,
-                out float ox, out float oy);
+                GlassRefraction.GlassLensMode.Convex, out float ox, out float oy);
             // 中心下方：位移朝内（朝上，oy<0），采样点 q = p + (ox,oy) 在 p 上方（更靠中心）。
             failures += Check(oy < -0.5f, $"凸透镜：中心下方 {probe}px 位移朝内(上) oy={oy:0.0}（放大背景）");
             failures += Check(Math.Abs(ox) < 0.01f, $"凸透镜：中心正下方无水平位移 ox={ox:0.0}");
@@ -197,13 +195,34 @@ namespace CuRmlGUI.RenderTest
             float wantY = py + oy;
             failures += Check(wantY < py, $"凸透镜：采样点比原位置更靠中心 (wantY={wantY:0.0} < {py:0.0})");
 
-            // —— 边缘：无缝（恒等）—— SDF 深度归一化保证整圈轮廓 s=1。
-            //    取左边缘中点往里 0.5px（深度 0.5px），位移应 ≈0（轮廓上严格为 0，平滑渐变）。
+            // —— 凹透镜：中心缩小 —— 同一位置位移朝外（朝下，oy>0）。
+            GlassRefraction.RadialLensDisplacement(px, py, cx, cy, depth, maxDepth, k,
+                GlassRefraction.GlassLensMode.Concave, out float cox, out float coy);
+            failures += Check(coy > 0.5f, $"凹透镜：中心下方 {probe}px 位移朝外(下) oy={coy:0.0}（缩小背景）");
+            float cwantY = py + coy;
+            failures += Check(cwantY > py, $"凹透镜：采样点比原位置更靠外 (wantY={cwantY:0.0} > {py:0.0})");
+
+            // —— 边缘：轮廓上严格无缝（s=1，无跳变）—— 球体模型 s=1−k·sqrt(dr)，dr=0 → s=1。
+            //    但紧贴轮廓内侧放大率发散（sqrt 导数），边缘强烈压缩 —— 这正是球体 vs 小山包的区别。
             float ex = PLeft + 0.5f, ey = cy;
+            GlassRefraction.RadialLensDisplacement(PLeft, ey, cx, cy, 0f, maxDepth, k,
+                GlassRefraction.GlassLensMode.Convex, out float zox, out float zoy);
+            float zeroDisp = (float)Math.Sqrt(zox * zox + zoy * zoy);
+            failures += Check(zeroDisp < 1e-4f, $"凸透镜：轮廓上严格无缝（depth=0 位移 {zeroDisp:0.00}px ≈ 0）");
+            GlassRefraction.RadialLensDisplacement(PLeft, ey, cx, cy, 0f, maxDepth, k,
+                GlassRefraction.GlassLensMode.Concave, out float czox, out float czoy);
+            float czeroDisp = (float)Math.Sqrt(czox * czox + czoy * czoy);
+            failures += Check(czeroDisp < 1e-4f, $"凹透镜：轮廓上严格无缝（depth=0 位移 {czeroDisp:0.00}px ≈ 0）");
+
+            // 边缘压缩：0.5px 深度处位移应显著 >0（球体边缘压扁），而不是「恢复到正常」的≈0。
             GlassRefraction.RadialLensDisplacement(ex, ey, cx, cy, 0.5f, maxDepth, k,
-                out float eox, out float eoy);
+                GlassRefraction.GlassLensMode.Convex, out float eox, out float eoy);
             float edgeDisp = (float)Math.Sqrt(eox * eox + eoy * eoy);
-            failures += Check(edgeDisp < 0.3f, $"凸透镜：边缘无缝（0.5px 处位移 {edgeDisp:0.0}px < 0.3px）");
+            failures += Check(edgeDisp > 1f, $"凸透镜：边缘压扁（0.5px 处位移 {edgeDisp:0.0}px > 1px，球体边缘压缩）");
+            GlassRefraction.RadialLensDisplacement(ex, ey, cx, cy, 0.5f, maxDepth, k,
+                GlassRefraction.GlassLensMode.Concave, out float ceox, out float ceoy);
+            float cEdgeDisp = (float)Math.Sqrt(ceox * ceox + ceoy * ceoy);
+            failures += Check(cEdgeDisp > 1f, $"凹透镜：边缘压扁（0.5px 处位移 {cEdgeDisp:0.0}px > 1px，球体边缘压缩）");
 
             // —— 位移处处朝内：面板四个象限的多个点，q 与中心连线方向与 p 相同（未越过中心）——
             int allInward = 0, total = 0;
@@ -216,7 +235,7 @@ namespace CuRmlGUI.RenderTest
                         fx, fy, PLeft, PTop, PWidth, PHeight, PRadius, H, out float fgnx, out float fgny);
                     float fdepth = -fglass * H;
                     GlassRefraction.RadialLensDisplacement(fx, fy, cx, cy, fdepth, maxDepth, k,
-                        out float tx, out float ty);
+                        GlassRefraction.GlassLensMode.Convex, out float tx, out float ty);
                     // 采样点相对中心的向量应仍在 p 的方向（未越过中心、未翻到外侧）。
                     float qx = fx + tx - cx, qy = fy + ty - cy;
                     bool sameDir = qx * ddx + qy * ddy > 0f;
