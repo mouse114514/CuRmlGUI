@@ -301,7 +301,8 @@ namespace CuUiSkin
         {
             string rml, css;
             PauseMenuDocument.Build(IconAt(0), IconAt(1), IconAt(2), _family, out rml, out css);
-            _view.LoadDocument(rml, css);
+            bool ok = _view.LoadDocument(rml, css);
+            Log?.LogInfo("[CuRmlGUI] pause doc loaded=" + ok + " family=" + _family);
 
             // 液态：面板 + 三个按钮各自一块**胶囊形折射网格**（蒙版），形状跟着元素盒走。
             // 折射源 = 当帧抓屏直通（见 GpuGlassLayer.Capture：液态不走模糊，Blit 到玻璃纹理）。
