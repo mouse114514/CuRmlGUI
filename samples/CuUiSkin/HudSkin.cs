@@ -76,10 +76,10 @@ namespace CuUiSkin
         private Transform _moodlesRoot;   // 状态图标行的原版容器（运行时动态生成子节点）
 
         /// <summary>诊断日志开关：定位镜像几何画到哪去了。定位完改回 false。</summary>
-        private static readonly bool Diagnose = false;
+        private static readonly bool Diagnose = true;
 
         /// <summary>诊断快照上限：只打前几次（避免刷屏），定位完把 Diagnose 改回 false。</summary>
-        private const int DiagnoseMaxLogs = 6;
+        private const int DiagnoseMaxLogs = 300;
         private int _diagLogs;
 
         /// <summary>诊断节流：DocRect 拒绝巨盒/非有限矩形时的最近一次日志时间（秒）。</summary>
@@ -161,6 +161,19 @@ namespace CuUiSkin
 
             ResolveSpecs();
             RegisterIcon("itemcraft");
+
+            // 画布类型诊断：判断镜像投影是否正确。Overlay 的世界坐标=屏幕像素，不应再过
+            // 相机投影（否则双投影 → 巨盒）；Camera/World 才需要 worldCamera 投影。
+            try
+            {
+                var gcanvas = global::PlayerCamera.main != null ? global::PlayerCamera.main.mainCanvas : null;
+                Log?.LogInfo("[CuRmlGUI] canvas renderMode=" + (gcanvas != null ? gcanvas.renderMode.ToString() : "null")
+                    + " worldCamera=" + (gcanvas != null && gcanvas.worldCamera != null ? gcanvas.worldCamera.name : "null")
+                    + " uiScale=" + Fmt(UiScale()) + " screen=" + Screen.width + "x" + Screen.height
+                    + " ortho=" + (Camera.main != null ? Camera.main.orthographic.ToString() : "n/a")
+                    + " orthoSize=" + (Camera.main != null ? Fmt(Camera.main.orthographicSize) : "n/a"));
+            }
+            catch (Exception ex) { Log?.LogInfo("[CuRmlGUI] canvas diag failed: " + ex.Message); }
 
             string rml, css;
             HudDocument.Build(_family, out rml, out css);
