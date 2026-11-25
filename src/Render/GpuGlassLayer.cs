@@ -401,6 +401,16 @@ namespace CuRmlGUI.Render
 
                 var rect = new Rect(r.x * scaleX, r.y * scaleY, r.width * scaleX, r.height * scaleY);
 
+                // 防御消费端误读「垃圾巨盒」：wg_get_element_box 忠实返回写入值（不裁剪到视口），
+                // 若消费端把超屏原生矩形写进 DOM，元素盒变巨 → 玻璃（折射网格 + CSS 背景/阴影）
+                // 一起铺满整屏。这里以视口为界：超屏矩形清 Built 并跳过，不把巨玻璃画上屏。
+                // DocRect 已在上游挡住，这里是通用防线（其它消费端同样误读巨盒时兜底）。
+                if (rect.width > sw + 0.5f || rect.height > sh + 0.5f)
+                {
+                    if (p.Built) p.Built = false;
+                    continue;
+                }
+
                 if (_animScales.TryGetValue(p.Id, out float animScale))
                 {
                     float cx = rect.x + rect.width * 0.5f, cy = rect.y + rect.height * 0.5f;

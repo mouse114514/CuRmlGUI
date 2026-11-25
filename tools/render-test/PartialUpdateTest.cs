@@ -222,7 +222,7 @@ namespace CuRmlGUI.RenderTest
             catch (Exception e) { Console.WriteLine("  PNG save failed: " + e.Message); }
         }
 
-        internal static IntPtr CreateContext(SkiaCompositor comp, string fontPath, string family, bool flip, int w, int h)
+        internal static IntPtr CreateContext(SkiaCompositor comp, string fontPath, string family, bool flip, int w, int h, float dpi = 1f)
         {
             s_draw = (u, g, v, vc, i, ic, t, tx, ty) => comp.DrawGeometry((ulong)g, v, vc, i, ic, (ulong)t, tx, ty);
             s_create = (u, t, rgba, cw, ch) => comp.CreateTexture((ulong)t, rgba, cw, ch);
@@ -292,7 +292,7 @@ namespace CuRmlGUI.RenderTest
                 }
             }
 
-            IntPtr ctx = NativeMethods.wg_context_create(w, h, 1f);
+            IntPtr ctx = NativeMethods.wg_context_create(w, h, dpi);
             NativeMethods.wg_set_flip_y(ctx, flip ? 1 : 0);
             if (ctx == IntPtr.Zero) throw new InvalidOperationException("wg_context_create failed");
 

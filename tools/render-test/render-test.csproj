@@ -50,6 +50,7 @@
     <Compile Include="BoxShadowShapeTest.cs" />
     <Compile Include="ThemeTest.cs" />
     <Compile Include="HudMirrorTest.cs" />
+    <Compile Include="CraftButtonTest.cs" />
     <Compile Include="ReflectDump.cs" />
     <Compile Include="..\..\src\Native\NativeMethods.cs" Link="NativeMethods.cs" />
     <Compile Include="..\..\src\Native\Utf8.cs" Link="Utf8.cs" />

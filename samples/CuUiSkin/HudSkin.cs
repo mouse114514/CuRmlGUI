@@ -477,13 +477,22 @@ namespace CuUiSkin
                 if (c[i].y > maxY) maxY = c[i].y;
             }
 
+            float worldW = maxX - minX;
+            float worldH = maxY - minY;
+
+            // 防御「垃圾巨盒」：世界重载 / 布局动画中间态 / 锚点拉伸会让原生 RectTransform
+            // 瞬时超过屏幕尺寸。若照写进 DOM，元素盒（wg_get_element_box 忠实返回写入值，不裁剪）
+            // 会变巨，玻璃折射网格 + CSS 背景/box-shadow 一起铺满整屏。这里拒绝超屏矩形：
+            // Place 不写 → 元素盒保持上一次正确值，玻璃/CSS 不会铺满。
+            if (worldW > Screen.width + 0.5f || worldH > Screen.height + 0.5f) return false;
+
             // 屏幕 y 向下增长：世界 maxY 对应屏幕最上沿
             Vector2 tl = RectTransformUtility.WorldToScreenPoint(null, new Vector3(minX, maxY, 0f));
             float s = Mathf.Max(0.01f, UiScale());
             l = tl.x / s;
             tp = (Screen.height - tl.y) / s;
-            w = (maxX - minX) / s;
-            h = (maxY - minY) / s;
+            w = worldW / s;
+            h = worldH / s;
             key = minX + "," + minY + "," + maxX + "," + maxY + "," + _h + "," + s;
             return true;
         }

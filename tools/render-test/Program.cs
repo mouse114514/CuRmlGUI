@@ -290,6 +290,10 @@ namespace CuRmlGUI.RenderTest
             // HUD 镜像：DOM + 几何契约 + 盒子之外不能有噪点（镜像关掉噪点就消失，是镜像画的）。
             s_failures += HudMirrorTest.Run(flip, font, family);
 
+            // 合成面板入口按钮：巨盒铺满全屏的 DOM/几何排查。
+            s_failures += CraftButtonTest.Run(flip, font, family);
+            s_failures += CraftButtonTest.RunBoxUnit(flip, font, family);
+
             Console.WriteLine(s_failures == 0 ? "ALL CHECKS PASSED" : $"{s_failures} CHECK(S) FAILED");
 
             NativeMethods.wg_context_destroy(s_ctx);
