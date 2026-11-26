@@ -101,9 +101,10 @@ namespace CuUiSkin
 
         private float _diag = 1f;
 
-        // F9 连拍诊断：相机移动 / 元素盒变化时逐帧导出 view+glass，捕获「铺满 / 一列」真实故障帧。
-        // 静止按 F10 只能拍到正常帧，bug 随相机运动，所以必须连拍。定位完删除整套 F9 逻辑。
-        private bool _burst;          // F9 开关
+        // F10 连拍诊断：按一次开始、再按一次停止，相机移动 / 元素盒变化时逐帧导出 view+glass，
+        // 捕获「铺满 / 一列」真实故障帧。静止按一下只能拍到正常帧，bug 随相机运动，所以必须连拍。
+        // 定位完删除整套连拍逻辑。只占一个功能键。
+        private bool _burst;          // F10 开关
         private int _burstFrame;      // 已连拍帧计数
         private string _burstDir;
         private const int BurstKeep = 40;   // 只保留最近 N 帧（每帧 3 张 PNG，防磁盘爆掉）
@@ -135,31 +136,15 @@ namespace CuUiSkin
             try { _view.Update(); ForwardMouse(); }
             catch (Exception e) { Log?.LogError("[CuRmlGUI] HudSkin: " + e); }
 
-            // 诊断：F9 开关连拍，F10 单帧导出。定位「几何正常但真机铺满 / 一列」。
-            if (Input.GetKeyDown(KeyCode.F9)) ToggleBurst();
-            if (Input.GetKeyDown(KeyCode.F10)) DumpSingle();
+            // 诊断：F10 开关连拍（按一次开始、再按一次停止）。定位「几何正常但真机铺满 / 一列」。
+            // 只占一个功能键；连拍首帧即含 view+glass+screen，等价于单帧导出。
+            if (Input.GetKeyDown(KeyCode.F10)) ToggleBurst();
 
             // 连拍进行中：每帧导出当前视图 + 玻璃层，并记录元素盒，捕获运动中的故障帧。
             if (_burst) BurstStep();
         }
 
-        /// <summary>F10：把当前视图纹理 + 玻璃层导出成 PNG（单帧），并抓一张真实屏幕。</summary>
-        private void DumpSingle()
-        {
-            try
-            {
-                string dir = System.IO.Path.Combine(
-                    System.Environment.GetFolderPath(System.Environment.SpecialFolder.Desktop), "CuUiSkin_dump");
-                string rects = _view.DumpDiagnostics(dir);
-                // 实际屏幕（游戏 + 我们 UI）：帧末异步保存，最直观还原用户所见。
-                try { ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, "screen.png")); }
-                catch (Exception e2) { Log?.LogWarning("[CuRmlGUI] F10 screen: " + e2.Message); }
-                Log?.LogInfo("[CuRmlGUI] F10 dump → " + dir + " rects=[" + rects + "]");
-            }
-            catch (Exception e) { Log?.LogError("[CuRmlGUI] F10 dump: " + e); }
-        }
-
-        /// <summary>F9：开关连拍。开时清空 burst 目录并重置帧计数。</summary>
+        /// <summary>F10：开关连拍。开时清空 burst 目录并重置帧计数。</summary>
         private void ToggleBurst()
         {
             if (!_burst)
@@ -174,13 +159,13 @@ namespace CuUiSkin
                     if (System.IO.Directory.Exists(_burstDir)) System.IO.Directory.Delete(_burstDir, true);
                     System.IO.Directory.CreateDirectory(_burstDir);
                 }
-                catch (Exception e) { Log?.LogWarning("[CuRmlGUI] F9 burst reset: " + e.Message); }
-                Log?.LogInfo("[CuRmlGUI] F9 burst ON → " + _burstDir);
+                catch (Exception e) { Log?.LogWarning("[CuRmlGUI] F10 burst reset: " + e.Message); }
+                Log?.LogInfo("[CuRmlGUI] F10 burst ON → " + _burstDir);
             }
             else
             {
                 _burst = false;
-                Log?.LogInfo("[CuRmlGUI] F9 burst OFF frames=" + _burstFrame);
+                Log?.LogInfo("[CuRmlGUI] F10 burst OFF frames=" + _burstFrame);
             }
         }
 
@@ -199,7 +184,7 @@ namespace CuUiSkin
                 CleanupBurst(k);
                 _burstFrame++;
             }
-            catch (Exception e) { Log?.LogError("[CuRmlGUI] F9 burst: " + e); }
+            catch (Exception e) { Log?.LogError("[CuRmlGUI] F10 burst: " + e); }
         }
 
         /// <summary>删除超过 BurstKeep 帧的旧连拍 PNG，只留最近一段（防磁盘被连拍塞爆）。</summary>
@@ -525,7 +510,7 @@ namespace CuUiSkin
         }
 
         /// <summary>
-        /// 连拍专用：一行紧凑诊断（元素盒 + moodles + 左侧列原生大件），供 F9 逐帧记录。
+        /// 连拍专用：一行紧凑诊断（元素盒 + moodles + 左侧列原生大件），供 F10 逐帧记录。
         /// 与 <see cref="LogDiagnostics"/> 逻辑一致，但全部拼进一个字符串，避免逐帧刷屏多行。
         /// </summary>
         private string BuildDiagnosticsLine()
