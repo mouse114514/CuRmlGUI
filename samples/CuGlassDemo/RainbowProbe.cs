@@ -55,31 +55,27 @@ namespace CuGlassDemo
                     return;
                 }
 
-                // AssetBundle 按「资产路径」索引资产，不按 shader 内部名：文件在
-                // Assets/CuRmlGUI/Shaders/RainbowTriangle.shader → 资产名 CuRmlGUI/Shaders/RainbowTriangle。
-                string shaderName = "CuRmlGUI/Shaders/RainbowTriangle";
-                var shader = bundle.LoadAsset<Shader>(shaderName);
+                // AssetBundle 的资产名是「小写的工程相对路径 + 扩展名」：
+                // 实测 bundle 里是 assets/curmlgui/shaders/rainbowtriangle.shader。
+                // 不区分大小写按文件名扫描，直接用找到的实际资产名加载（大小写/前缀都稳）。
+                string shaderName = null;
+                Shader shader = null;
+                foreach (string n in bundle.GetAllAssetNames())
+                {
+                    if (n.IndexOf("RainbowTriangle", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        shaderName = n;
+                        shader = bundle.LoadAsset<Shader>(n);
+                        break;
+                    }
+                }
                 if (shader == null)
                 {
-                    // 回退：枚举实际资产名，按文件名匹配；并把实际资产名写日志便于排查。
                     string[] names = bundle.GetAllAssetNames();
-                    _log?.LogInfo("[RainbowProbe] bundle asset names: " + string.Join(", ", names));
-                    foreach (string n in names)
-                    {
-                        if (n.EndsWith("RainbowTriangle.shader") || n.EndsWith("/RainbowTriangle"))
-                        {
-                            shaderName = n;
-                            shader = bundle.LoadAsset<Shader>(n);
-                            break;
-                        }
-                    }
-                    if (shader == null)
-                    {
-                        _status = "shader FAILED: " + shaderName + " not in bundle (names=" +
-                                  string.Join(", ", names) + ")";
-                        _log?.LogWarning("[RainbowProbe] " + _status);
-                        return;
-                    }
+                    _status = "shader FAILED: no RainbowTriangle asset in bundle (names=" +
+                              string.Join(", ", names) + ")";
+                    _log?.LogWarning("[RainbowProbe] " + _status);
+                    return;
                 }
 
                 _mat = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };

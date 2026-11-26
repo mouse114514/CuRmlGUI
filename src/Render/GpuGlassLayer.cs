@@ -328,27 +328,24 @@ namespace CuRmlGUI.Render
                     return;
                 }
 
-                // AssetBundle 按「资产路径」索引，不按 shader 内部名：文件在
-                // Assets/CuRmlGUI/Shaders/LiquidDispersion.shader → 资产名 CuRmlGUI/Shaders/LiquidDispersion。
-                string shaderName = "CuRmlGUI/Shaders/LiquidDispersion";
-                var shader = _dispBundle.LoadAsset<Shader>(shaderName);
-                if (shader == null)
+                // AssetBundle 的资产名是「小写的工程相对路径 + 扩展名」：实测 bundle 里是
+                // assets/curmlgui/shaders/liquiddispersion.shader。不区分大小写按文件名扫描，
+                // 直接用找到的实际资产名加载（此前按内部名 CuRmlGUI/LiquidDispersion 取必为 null）。
+                string shaderName = null;
+                Shader shader = null;
+                foreach (string n in _dispBundle.GetAllAssetNames())
                 {
-                    // 回退：枚举实际资产名，按文件名匹配。
-                    foreach (string n in _dispBundle.GetAllAssetNames())
+                    if (n.IndexOf("LiquidDispersion", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
-                        if (n.EndsWith("LiquidDispersion.shader") || n.EndsWith("/LiquidDispersion"))
-                        {
-                            shaderName = n;
-                            shader = _dispBundle.LoadAsset<Shader>(n);
-                            break;
-                        }
+                        shaderName = n;
+                        shader = _dispBundle.LoadAsset<Shader>(n);
+                        break;
                     }
                 }
                 if (shader == null)
                 {
                     Debug.LogWarning("[CuRmlGUI] dispersion shader not found in bundle: " + bundlePath +
-                                     " (asset name " + shaderName + ")");
+                                     " (asset names: " + string.Join(", ", _dispBundle.GetAllAssetNames()) + ")");
                     return;
                 }
 
