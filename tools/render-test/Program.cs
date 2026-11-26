@@ -295,6 +295,9 @@ namespace CuRmlGUI.RenderTest
             s_failures += CraftButtonTest.RunBoxUnit(flip, font, family);
             s_failures += CraftButtonTest.RunNonFinite(flip, font, family);
 
+            // craft 72×72 小矩形液态玻璃网格：非有限/超界顶点扫描（铺满/一条/形变的直接机制）。
+            s_failures += SmallRectGlassProbe.Run();
+
             Console.WriteLine(s_failures == 0 ? "ALL CHECKS PASSED" : $"{s_failures} CHECK(S) FAILED");
 
             NativeMethods.wg_context_destroy(s_ctx);
