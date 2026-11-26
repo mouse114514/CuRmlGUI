@@ -41,6 +41,11 @@ namespace CuGlassDemo
             // 不进场景的新 GameObject 会被首个场景加载销毁：挂在插件自己的对象上。
             _overlay = gameObject.AddComponent<GlassDemoOverlay>();
             _overlay.Init(Logger);
+
+            // 着色器加载验证探针：始终在屏幕中央画彩虹三角形（bundle 里的自定义 shader），
+            // 左上角显示加载状态，用 BepInEx Logger 落日志。不绑触发键，验证完删除。
+            gameObject.AddComponent<RainbowProbe>().Init(Logger);
+
             Logger.LogInfo("CuGlassDemo ready: F8 toggles the panel, F9 switches material.");
         }
     }
