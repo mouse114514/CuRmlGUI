@@ -72,6 +72,14 @@ if (Test-Path $fontsSrc) {
     Copy-Item (Join-Path $fontsSrc "*") $fontsDst -Force
 }
 
+# 液态玻璃色散 shader（Unity 编辑器预编译的 AssetBundle，游戏运行时 Shader.CreateShader 不可用）
+$shaderSrc = Join-Path $root "native\out\shaders\curaglglass"
+if (Test-Path $shaderSrc) {
+    $shaderDst = Join-Path $pluginDir "assets\shaders"
+    New-Item -ItemType Directory -Force -Path $shaderDst | Out-Null
+    Copy-Item $shaderSrc (Join-Path $shaderDst "curaglglass") -Force
+}
+
 # 玻璃图标（从游戏 sprite 抠出的透明图标）
 # 图标已作为 EmbeddedResource 嵌进**消费端** CuUiSkin.dll（运行时不读文件、不解码 PNG），
 # 这里不再复制 assets\icons。

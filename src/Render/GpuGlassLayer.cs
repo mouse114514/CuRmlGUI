@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 
 namespace CuRmlGUI.Render
@@ -90,6 +91,12 @@ namespace CuRmlGUI.Render
         private Material _blitMat;
         private Material _rimMat;
         private Material _shadowMat;
+        // 液态档的**色散**材质：自定义 shader（Unity 预编译进 AssetBundle）按 R/G/B 三通道
+        // 各自采样（R 用 uvR、G 用中性 uv、B 用 uvB）→ 边缘出现一圈彩边。
+        // 游戏运行时 Shader.CreateShader 不可用，必须用 Unity 编辑器预编译的 bundle。
+        // 找不到 bundle/shader 时为 null，Draw 回退 _material（只画中性，无色散）。
+        private Material _dispMaterial;
+        private AssetBundle _dispBundle;
         private Texture2D _white;
         private Texture2D _black;
 
@@ -291,6 +298,50 @@ namespace CuRmlGUI.Render
                     });
                 }
             }
+
+            TryLoadDispersionMaterial();
+        }
+
+        /// <summary>
+        /// 从插件目录 <c>assets/shaders/curaglglass</c> 加载预编译的液态玻璃色散 shader。
+        /// 游戏运行时 <c>Shader.CreateShader</c> 不可用，只能加载 Unity 编辑器编译的 AssetBundle。
+        /// 失败时保持 <see cref="_dispMaterial"/> 为 null（Draw 回退 <see cref="_material"/>，无色散）。
+        /// </summary>
+        private void TryLoadDispersionMaterial()
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(typeof(GpuGlassLayer).Assembly.Location);
+                if (string.IsNullOrEmpty(dir)) return;
+                string bundlePath = Path.Combine(dir, "assets", "shaders", "curaglglass");
+                if (!File.Exists(bundlePath))
+                {
+                    Debug.LogWarning("[CuRmlGUI] dispersion bundle not found: " + bundlePath +
+                                     " (liquid glass will have no chromatic dispersion)");
+                    return;
+                }
+
+                _dispBundle = AssetBundle.LoadFromFile(bundlePath);
+                if (_dispBundle == null)
+                {
+                    Debug.LogWarning("[CuRmlGUI] dispersion bundle failed to load: " + bundlePath);
+                    return;
+                }
+
+                var shader = _dispBundle.LoadAsset<Shader>("CuRmlGUI/LiquidDispersion");
+                if (shader == null)
+                {
+                    Debug.LogWarning("[CuRmlGUI] dispersion shader not found in bundle: " + bundlePath);
+                    return;
+                }
+
+                _dispMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+                Debug.Log("[CuRmlGUI] liquid dispersion shader loaded: " + bundlePath);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[CuRmlGUI] TryLoadDispersionMaterial: " + e.Message);
+            }
         }
 
         private static Mesh NewMesh() => new Mesh { hideFlags = HideFlags.HideAndDontSave };
@@ -318,6 +369,16 @@ namespace CuRmlGUI.Render
             {
                 UnityEngine.Object.Destroy(_shadowMat);
                 _shadowMat = null;
+            }
+            if (_dispMaterial != null)
+            {
+                UnityEngine.Object.Destroy(_dispMaterial);
+                _dispMaterial = null;
+            }
+            if (_dispBundle != null)
+            {
+                _dispBundle.Unload(true);
+                _dispBundle = null;
             }
             if (_white != null)
             {
@@ -486,12 +547,11 @@ namespace CuRmlGUI.Render
                         dispersion: disp, fresnelFactor: rim, strength: strength,
                         lensK: lensK, lensMode: lensMode, lensExponent: lensExp);
 
-                    // 折射网格：只画中性（绿）通道的全彩采样 —— 这就是折射透镜本身。
-                    // 色散（R/B 用不同 UV 各采一次）在「零自定义 shader + SrcAlpha 混合」下做不到：
-                    // SrcAlpha 混合是按整个 RGB 加权，不是按通道掩码，三趟会互相覆盖（末趟=蓝）→ 整块纯蓝。
-                    // 要真正的三通道色散，需要自定义 shader 三次采样（ReGlass 原版做法）。
-                    // GlassMeshBuilder 仍计算 R/B 两套 UV（供离线回归验证 ReGlass 色散数学），但这里不画。
-                    ApplyMesh(p.MeshG, _scratch, _scratch.Uvs);
+                    // 折射网格：三通道各按自己的色散 UV 采样（中性 / R / B）。
+                    // 色散 shader（Unity 预编译 bundle）在 Draw 里把 R/G/B 分开采样 → 边缘彩边；
+                    // bundle 缺失时回退中性通道（无色散）。
+                    // GlassMeshBuilder 始终计算 R/B 两套 UV（同时供离线回归验证 ReGlass 色散数学）。
+                    ApplyLiquidMesh(p.MeshG, _scratch);
 
                     GlassMeshBuilder.BuildRim(_scratch, rect.x, rect.y, rect.width, rect.height,
                         radius, rim, sw, sh);
@@ -743,9 +803,10 @@ namespace CuRmlGUI.Render
                                 Graphics.DrawMeshNow(p.ShadowMesh, Matrix4x4.identity);
                     }
 
-                    // 中性（绿）通道全彩：每像素把背景替换成「折射后的采样点」，alpha=1 时整块透镜替换。
-                    _material.SetColor("_Color", new Color(1f, 1f, 1f, pa));
-                    _material.SetPass(0);
+                    // 主折射层：色散材质可用则三通道分离采样（边缘彩边），否则回退中性全彩。
+                    Material disp = _dispMaterial ?? _material;
+                    disp.SetColor("_Color", new Color(1f, 1f, 1f, pa));
+                    disp.SetPass(0);
                     foreach (var p in _panels)
                         if (p.Built) Graphics.DrawMeshNow(p.MeshG, Matrix4x4.identity);
 
@@ -975,6 +1036,46 @@ namespace CuRmlGUI.Render
 
             mesh.SetVertices(_glVerts);
             mesh.SetUVs(0, _glUvs);
+            mesh.SetColors(_glColors);
+            mesh.SetTriangles(data.Indices, 0);
+            mesh.RecalculateBounds();
+        }
+
+        // 色散网格的第二/三组 UV（R / B 通道采样坐标），只给液态档 MeshG 用。
+        private readonly List<Vector2> _glUvsR = new List<Vector2>();
+        private readonly List<Vector2> _glUvsB = new List<Vector2>();
+
+        /// <summary>
+        /// 把液态折射网格拷进 Unity 网格，并附上<b>三套采样 UV</b>：
+        /// TEXCOORD0 = 中性（绿）、TEXCOORD1 = 红、TEXCOORD2 = 蓝。
+        /// 色散 shader 在片段里按通道各采一次（R 用 uvR、G 用 uv0、B 用 uvB）→ 边缘彩边。
+        /// </summary>
+        private void ApplyLiquidMesh(Mesh mesh, GlassMesh data)
+        {
+            int n = data.VertexCount;
+
+            _glVerts.Clear();
+            _glUvs.Clear();
+            _glUvsR.Clear();
+            _glUvsB.Clear();
+            _glColors.Clear();
+
+            for (int i = 0; i < n; i++)
+            {
+                _glVerts.Add(new Vector3(data.Positions[2 * i], data.Positions[2 * i + 1], 0f));
+                _glUvs.Add(new Vector2(data.Uvs[2 * i], data.Uvs[2 * i + 1]));
+                _glUvsR.Add(new Vector2(data.RedUvs[2 * i], data.RedUvs[2 * i + 1]));
+                _glUvsB.Add(new Vector2(data.BlueUvs[2 * i], data.BlueUvs[2 * i + 1]));
+                _glColors.Add(new Color32(255, 255, 255, data.Alphas[i]));
+            }
+
+            mesh.Clear();
+            if (n == 0) return;
+
+            mesh.SetVertices(_glVerts);
+            mesh.SetUVs(0, _glUvs);
+            mesh.SetUVs(1, _glUvsR);
+            mesh.SetUVs(2, _glUvsB);
             mesh.SetColors(_glColors);
             mesh.SetTriangles(data.Indices, 0);
             mesh.RecalculateBounds();

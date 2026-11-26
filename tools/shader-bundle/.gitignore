@@ -1,0 +1,14 @@
+# Unity 工程生成物（不入 git，只在本地编译 shader 用）
+Library/
+Temp/
+Logs/
+obj/
+UserSettings/
+*.csproj
+*.sln
+*.user
+
+# createProject 生成的默认 ProjectSettings（保留 ProjectVersion.txt）与包锁，
+# 打包脚本在代码里设色彩空间等，不依赖这些默认 .asset。
+ProjectSettings/*.asset
+Packages/packages-lock.json
