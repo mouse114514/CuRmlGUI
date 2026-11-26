@@ -61,6 +61,8 @@ Copy-Item bin\Debug\Xxx.dll -> plugins\    # 部署
 ## 5. 踩坑经验(按血泪程度排序)
 
 - **绝不用 PowerShell 读写源码文件**:PS 5.1 的 Get-Content/Set-Content 按系统 ANSI(GBK)解码 UTF-8 源码,写回后中文全部损坏且**不可逆**,只能 git checkout 重做。所有文件编辑用编辑器工具,PS 只做构建/复制/杀进程。
+- **Unity AssetBundle 资产名 ≠ shader 内部名**(本次两轮才定位):`AssetBundle.LoadAsset<Shader>("Xxx/Yyy")` 用 shader 内部名(`Shader "Xxx/Yyy"` 声明)取**必为 null**——bundle 里的资产名是**小写的工程相对路径 + 扩展名**:文件 `Assets/CuRmlGUI/Shaders/RainbowTriangle.shader` → 资产名 `assets/curmlgui/shaders/rainbowtriangle.shader`。正确姿势:遍历 `bundle.GetAllAssetNames()`,`IndexOf(文件名, OrdinalIgnoreCase) >= 0` 命中后用**实际资产名** `LoadAsset<Shader>`;失败时把 `GetAllAssetNames()` 打印出来看真实名字,**别猜路径**。游戏运行时 `Shader.CreateShader` 不可用,shader 必须 Unity 编辑器预编译成 AssetBundle。
+- **BepInEx 5 不捕获 Unity `Debug.Log*`**(本次让"看不到加载状态"绕了两圈):LogOutput.log 里 Unity 日志标记(`:Unity]`/`UnityEngine]`)行数=0,库内 `Debug.LogWarning/Log` **不会进 LogOutput.log**,看似"日志没打/代码没跑",其实是日志根本不被捕获。凡需在 LogOutput.log 可见的验证/状态/错误信息,必须用 BepInEx `ManualLogSource`(`Logger.Log*`,BasePlugin 实例成员;static 工具类要么传实例要么 catch 静默)。
 - **`BlockToWorldPos` 返回格子中心**(`(pos.x-halfWidth+0.5, pos.y-halfHeight+0.5)`),不要再 +0.5,否则实体跑到格子右上角/下一格。
 - **`SetBlock` 后 tilemap 碰撞体可能未当帧更新**:紧接着 Raycast 会落穿到下方格子(陷阱跑到角落/下一格、刚放就被炸)。放实体类陷阱(地雷/捕兽夹/尖刺)要:垫岩石(`SetBlock(cur, 1)`,lightrock id=1)且岩石放**放置格本格**、固定在格子中心、不依赖 Raycast 找地面。
 - **坐姿动画重播会抽搐**:ExperimentSit 有站→坐过渡,每帧重播会抽搐。稳定坐姿 = `Body.Update` Prefix + `PlayerCamera.HandleInput` Postfix 把 moveDir 清零,原版 idleTime 分支自然保持坐姿不切走。
