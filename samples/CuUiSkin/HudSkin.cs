@@ -126,6 +126,22 @@ namespace CuUiSkin
 
             try { _view.Update(); ForwardMouse(); }
             catch (Exception e) { Log?.LogError("[CuRmlGUI] HudSkin: " + e); }
+
+            // 诊断：F10 把当前视图纹理 + 玻璃层导出成 PNG，定位「几何正常但真机铺满」。
+            if (Input.GetKeyDown(KeyCode.F10))
+            {
+                try
+                {
+                    string dir = System.IO.Path.Combine(
+                        System.Environment.GetFolderPath(System.Environment.SpecialFolder.Desktop), "CuUiSkin_dump");
+                    string rects = _view.DumpDiagnostics(dir);
+                    // 实际屏幕（游戏 + 我们 UI）：帧末异步保存，最直观还原用户所见。
+                    try { ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, "screen.png")); }
+                    catch (Exception e2) { Log?.LogWarning("[CuRmlGUI] F10 screen: " + e2.Message); }
+                    Log?.LogInfo("[CuRmlGUI] F10 dump → " + dir + " rects=[" + rects + "]");
+                }
+                catch (Exception e) { Log?.LogError("[CuRmlGUI] F10 dump: " + e); }
+            }
         }
 
         private void OnGUI()

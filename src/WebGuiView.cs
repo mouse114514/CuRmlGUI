@@ -104,6 +104,45 @@ namespace CuRmlGUI
         public Texture2D Texture => _texture;
 
         /// <summary>
+        /// 诊断：把当前视图纹理与 GPU 玻璃层（抓屏源 / 折射结果）导出成 PNG，并返回一行
+        /// 玻璃矩形描述。用于「合成按钮铺满整屏」这类只在真机出现的渲染问题 ——
+        /// 几何诊断（元素盒/玻璃 rect）都正常时，靠这张图看出到底是哪一层在铺。
+        /// </summary>
+        public string DumpDiagnostics(string dir)
+        {
+            try
+            {
+                System.IO.Directory.CreateDirectory(dir);
+                string view = System.IO.Path.Combine(dir, "view.png");
+                if (_texture != null)
+                {
+                    try
+                    {
+                        var rt = RenderTexture.GetTemporary(_texture.width, _texture.height);
+                        var prev = RenderTexture.active;
+                        RenderTexture.active = rt;
+                        Graphics.Blit(_texture, rt);
+                        var tex = new Texture2D(_texture.width, _texture.height, TextureFormat.RGBA32, false);
+                        tex.ReadPixels(new Rect(0, 0, _texture.width, _texture.height), 0, 0);
+                        tex.Apply();
+                        System.IO.File.WriteAllBytes(view, tex.EncodeToPNG());
+                        RenderTexture.active = prev;
+                        UnityEngine.Object.Destroy(tex);
+                        RenderTexture.ReleaseTemporary(rt);
+                    }
+                    catch (Exception e) { Debug.LogWarning("[CuRmlGUI] DumpDiagnostics view: " + e.Message); }
+                }
+                if (_glass != null) _glass.DumpSource(System.IO.Path.Combine(dir, "glass"));
+                return _glass != null ? _glass.DescribeRects() : "glass=null";
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[CuRmlGUI] DumpDiagnostics: " + e.Message);
+                return "dump failed: " + e.Message;
+            }
+        }
+
+        /// <summary>
         /// 上一帧合成结果的像素指针（RGBA8888，**bottom-up** 行序）。
         /// 供调用方读取自己绘制的区域（alpha 蒙版）——例如把「自己画的 UI」从抓屏里排除。
         /// </summary>
