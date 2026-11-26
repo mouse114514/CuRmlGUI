@@ -328,15 +328,32 @@ namespace CuRmlGUI.Render
                     return;
                 }
 
-                var shader = _dispBundle.LoadAsset<Shader>("CuRmlGUI/LiquidDispersion");
+                // AssetBundle 按「资产路径」索引，不按 shader 内部名：文件在
+                // Assets/CuRmlGUI/Shaders/LiquidDispersion.shader → 资产名 CuRmlGUI/Shaders/LiquidDispersion。
+                string shaderName = "CuRmlGUI/Shaders/LiquidDispersion";
+                var shader = _dispBundle.LoadAsset<Shader>(shaderName);
                 if (shader == null)
                 {
-                    Debug.LogWarning("[CuRmlGUI] dispersion shader not found in bundle: " + bundlePath);
+                    // 回退：枚举实际资产名，按文件名匹配。
+                    foreach (string n in _dispBundle.GetAllAssetNames())
+                    {
+                        if (n.EndsWith("LiquidDispersion.shader") || n.EndsWith("/LiquidDispersion"))
+                        {
+                            shaderName = n;
+                            shader = _dispBundle.LoadAsset<Shader>(n);
+                            break;
+                        }
+                    }
+                }
+                if (shader == null)
+                {
+                    Debug.LogWarning("[CuRmlGUI] dispersion shader not found in bundle: " + bundlePath +
+                                     " (asset name " + shaderName + ")");
                     return;
                 }
 
                 _dispMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
-                Debug.Log("[CuRmlGUI] liquid dispersion shader loaded: " + bundlePath);
+                Debug.Log("[CuRmlGUI] liquid dispersion shader loaded: " + shader.name + " (asset " + shaderName + ")");
             }
             catch (Exception e)
             {

@@ -55,16 +55,35 @@ namespace CuGlassDemo
                     return;
                 }
 
-                var shader = bundle.LoadAsset<Shader>("CuRmlGUI/RainbowTriangle");
+                // AssetBundle 按「资产路径」索引资产，不按 shader 内部名：文件在
+                // Assets/CuRmlGUI/Shaders/RainbowTriangle.shader → 资产名 CuRmlGUI/Shaders/RainbowTriangle。
+                string shaderName = "CuRmlGUI/Shaders/RainbowTriangle";
+                var shader = bundle.LoadAsset<Shader>(shaderName);
                 if (shader == null)
                 {
-                    _status = "shader FAILED: CuRmlGUI/RainbowTriangle not in bundle";
-                    _log?.LogWarning("[RainbowProbe] " + _status);
-                    return;
+                    // 回退：枚举实际资产名，按文件名匹配；并把实际资产名写日志便于排查。
+                    string[] names = bundle.GetAllAssetNames();
+                    _log?.LogInfo("[RainbowProbe] bundle asset names: " + string.Join(", ", names));
+                    foreach (string n in names)
+                    {
+                        if (n.EndsWith("RainbowTriangle.shader") || n.EndsWith("/RainbowTriangle"))
+                        {
+                            shaderName = n;
+                            shader = bundle.LoadAsset<Shader>(n);
+                            break;
+                        }
+                    }
+                    if (shader == null)
+                    {
+                        _status = "shader FAILED: " + shaderName + " not in bundle (names=" +
+                                  string.Join(", ", names) + ")";
+                        _log?.LogWarning("[RainbowProbe] " + _status);
+                        return;
+                    }
                 }
 
                 _mat = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
-                _status = "shader LOADED: CuRmlGUI/RainbowTriangle (bundle=" + bundlePath + ")";
+                _status = "shader LOADED: " + shader.name + " (asset=" + shaderName + ")";
                 _log?.LogInfo("[RainbowProbe] " + _status);
             }
             catch (Exception e)
