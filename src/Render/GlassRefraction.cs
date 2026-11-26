@@ -131,6 +131,12 @@ namespace CuRmlGUI.Render
         /// <summary>ReGlass 默认菲涅尔强度 <c>defaultRefFresnelFactor / 100 = 0.20</c>。</summary>
         public const float DefaultFresnelFactor = 0.20f;
 
+        /// <summary>
+        /// 菲涅尔边缘的<b>环境底光</b>（0~1）：背光边保留的最弱反光比例。
+        /// 方向项（<see cref="RimFresnel"/>）为 0 的边仍保留这份底光，避免亮边在背光侧完全消失。
+        /// </summary>
+        public const float DefaultRimAmbient = 0.25f;
+
         /// <summary>ReGlass 默认眩光范围 <c>defaultGlareRange = 30.0</c>（像素）。</summary>
         public const float DefaultGlareRange = 30.0f;
 
@@ -589,12 +595,17 @@ namespace CuRmlGUI.Render
         /// <summary>
         /// 菲涅尔边缘亮度（0~1）：入射越掠射（<paramref name="nx"/>/<paramref name="ny"/> 越垂直于视线
         /// 的主方向），反射越强，玻璃边缘越亮 —— 这是液态玻璃那圈「白色高光边」的物理来源。
+        ///
+        /// <para><b>方向语义</b>：<paramref name="nx"/>/<paramref name="ny"/> 是朝外法线（来自
+        /// <see cref="GlassUnitSdf"/>，<b>y 向下</b>，所以顶边 <c>ny&lt;0</c>）；<paramref name="lightX"/>/
+        /// <paramref name="lightY"/> 是<b>指向光源</b>的单位方向（同样 y 向下），默认
+        /// <c>(-0.5, -1)</c> 表示光从<b>上方偏左</b>来 → 顶边和左上角最亮、右/底边只剩底光。</para>
         /// </summary>
         /// <param name="nx">朝外法线 X。</param>
         /// <param name="ny">朝外法线 Y。</param>
-        /// <param name="lightX">主要光源方向 X（屏幕像素空间，y 向下；一般 (0.4, 1) 表示光从上方偏左来）。</param>
-        /// <param name="lightY">主要光源方向 Y。</param>
-        /// <param name="power">聚光指数（越大越窄）。</param>
+        /// <param name="lightX">指向光源的方向 X（屏幕像素空间，y 向下）。</param>
+        /// <param name="lightY">指向光源的方向 Y（屏幕像素空间，y 向下）。</param>
+        /// <param name="power">聚光指数（越大越窄，默认约 2.5）。</param>
         public static float RimFresnel(float nx, float ny, float lightX, float lightY, float power)
         {
             float lx = lightX, ly = lightY;

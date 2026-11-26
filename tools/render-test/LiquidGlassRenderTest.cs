@@ -23,8 +23,8 @@ namespace CuRmlGUI.RenderTest
     /// <item><b>色散</b>：同一边缘点用 R / G / B 三套 UV 各栅格化一次，红通道偏移最大、
     ///   蓝最小（ReGlass 的 <c>NR=0.985 / NG=1.000 / NB=1.015</c>）—— 这是边缘彩边的来源；</item>
     /// <item>离边缘超过厚度：回到同一位置（中心必须是干净的）；</item>
-    /// <item>高光边：上、下边缘都有亮边（ReGlass 菲涅尔是<b>方向无关</b>的边缘发光，
-    ///   不像旧实现那样「光从上方来」），且量级接近；</item>
+    /// <item>高光边：上、下边缘都有亮边，但<b>方向性</b>——上（朝向光源，光从上方偏左来）
+    ///   明显亮于下（背光，只剩环境底光），符合真实玻璃边缘反光；</item>
     /// <item><b>胶囊形</b>：圆角 = min(宽,高)/2，锐角拐角处没有顶点（拐角被磨圆了）；</item>
     /// <item><b>外阴影</b>：阴影网格确实延伸到面板轮廓<b>之外</b>，且那里 alpha 非零。</item>
     /// </list>
@@ -134,13 +134,14 @@ namespace CuRmlGUI.RenderTest
             failures += Check(syR > syG + 0.3f, $"色散(渲染)：上边缘源 y 均值 R({syR:0.0}) > G({syG:0.0})");
             failures += Check(syG >= syB - 0.3f, $"色散(渲染)：B 不反超 G（G {syG:0.0} vs B {syB:0.0}）");
 
-            // —— 6) 高光边：ReGlass 菲涅尔方向无关 → 上、下边缘都有亮边且量级接近 ——
+            // —— 6) 高光边：方向性菲涅尔 → 上（朝向光源）明显亮于下（背光，只剩环境底光），
+            //    但两侧都还有亮边（背光边不消失）——
             float rimTop = RimAlphaAt(rim, cx, PTop + 1f);
             float rimBottom = RimAlphaAt(rim, cx, PTop + PHeight - 1f);
             failures += Check(rimTop > 25f && rimBottom > 25f,
-                $"高光边：上({rimTop:0})/下({rimBottom:0})边缘都有亮边（ReGlass 方向无关）");
-            failures += Check(Math.Abs(rimTop - rimBottom) < 20f,
-                $"高光边：上下量级接近（上 {rimTop:0} vs 下 {rimBottom:0}）");
+                $"高光边：上({rimTop:0})/下({rimBottom:0})边缘都有亮边");
+            failures += Check(rimTop > rimBottom * 1.5f,
+                $"高光边：上比下亮（方向性，上 {rimTop:0} vs 下 {rimBottom:0}）");
 
             // —— 7) 胶囊形：圆角 = min(宽,高)/2，锐角拐角被磨圆（该处没有顶点）——
             failures += Check(MinCornerVertexDistance(PLeft, PTop, PRadius, mesh) > 5f,

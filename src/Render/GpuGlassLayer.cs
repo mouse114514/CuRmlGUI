@@ -193,6 +193,22 @@ namespace CuRmlGUI.Render
         /// </summary>
         public float RimIntensity { get; set; } = 0f;
 
+        /// <summary>
+        /// 菲涅尔<b>光源方向</b>（屏幕像素空间，<b>y 向下</b>，<b>指向光源</b>）。
+        /// 默认 <c>(-0.5, -1)</c> = 光从上方偏左来 → 顶边 + 左上角最亮，右/底边只剩环境底光。
+        /// 改它可模拟不同方向的环境光；内部会归一化。
+        /// </summary>
+        public Vector2 RimLight { get; set; } = new Vector2(-0.5f, -1f);
+
+        /// <summary>菲涅尔聚光指数（越大亮带越集中在朝向光源的边，默认 2.5）。</summary>
+        public float RimPower { get; set; } = 2.5f;
+
+        /// <summary>
+        /// 菲涅尔高光色（默认冷白，带一点蓝——玻璃边缘反光通常偏冷，纯白显假）。
+        /// 只乘在 rim 网格的 RGB 上，alpha 仍由顶点菲涅尔衰减决定。
+        /// </summary>
+        public Color RimColor { get; set; } = new Color(0.92f, 0.97f, 1.0f, 1f);
+
         /// <summary>液态档的外阴影强度（本库默认 <see cref="GlassRefraction.DefaultShadowFactor"/> = 0.35）。
         /// ReGlass 原版是 0.208，本库调强。0 = 关。</summary>
         public float ShadowStrength { get; set; } = GlassRefraction.DefaultShadowFactor;
@@ -568,7 +584,9 @@ namespace CuRmlGUI.Render
                     ApplyLiquidMesh(p.MeshG, _scratch);
 
                     GlassMeshBuilder.BuildRim(_scratch, rect.x, rect.y, rect.width, rect.height,
-                        radius, rim, sw, sh);
+                        radius, rim, sw, sh,
+                        GlassRefraction.DefaultFresnelRange, GlassRefraction.DefaultFresnelHardness,
+                        RimLight.x, RimLight.y, RimPower);
                     ApplyMesh(p.RimMesh, _scratch, _scratch.Uvs);
 
                     GlassMeshBuilder.BuildShadow(_scratch, rect.x, rect.y, rect.width, rect.height,
@@ -826,7 +844,7 @@ namespace CuRmlGUI.Render
 
                     if (AnyRim())
                     {
-                        _rimMat.SetColor("_Color", new Color(1f, 1f, 1f, pa));
+                        _rimMat.SetColor("_Color", new Color(RimColor.r, RimColor.g, RimColor.b, pa));
                         _rimMat.SetPass(0);
                         foreach (var p in _panels)
                             if (p.Built && p.Rim > 0.001f)

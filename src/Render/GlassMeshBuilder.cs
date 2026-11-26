@@ -277,7 +277,8 @@ namespace CuRmlGUI.Render
         public static void BuildRim(GlassMesh mesh, float left, float top, float width, float height,
                                     float radius, float rim, float screenWidth, float screenHeight,
                                     float fresnelRange = GlassRefraction.DefaultFresnelRange,
-                                    float fresnelHardness = GlassRefraction.DefaultFresnelHardness)
+                                    float fresnelHardness = GlassRefraction.DefaultFresnelHardness,
+                                    float lightX = -0.5f, float lightY = -1f, float rimPower = 2.5f)
         {
             mesh.Clear();
             if (rim <= 0.0001f || width <= 0f || height <= 0f || screenWidth <= 0f || screenHeight <= 0f) return;
@@ -306,9 +307,15 @@ namespace CuRmlGUI.Render
                         px, py, left, top, width, height, r, screenHeight, out float nx, out float ny);
                     float nlen = (float)Math.Sqrt(nx * nx + ny * ny);
 
+                    // 方向性菲涅尔：朝光源（默认上方偏左，y 向下）的边更亮更锐，背光边只剩环境底光。
+                    // 真实玻璃边缘反光是方向性的——一圈对称的均匀白带才是「假」的来源。
+                    float dir = GlassRefraction.RimFresnel(nx, ny, lightX, lightY, rimPower);
+                    float dirMix = GlassRefraction.DefaultRimAmbient
+                                 + (1f - GlassRefraction.DefaultRimAmbient) * dir;
+
                     // 只有菲涅尔（白色加法）。ReGlass 的 glare 是减法，这里不加。
                     float a = GlassRefraction.FresnelAlpha(
-                        glass, screenHeight, fresnelRange, fresnelHardness, rim, nlen);
+                        glass, screenHeight, fresnelRange, fresnelHardness, rim, nlen) * dirMix;
 
                     float u = px / screenWidth, v = py / screenHeight;
                     mesh.AddVertex(px, py, u, v, u, v, u, v, (byte)Math.Round(Clamp01(a) * 255f));
