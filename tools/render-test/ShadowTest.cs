@@ -16,7 +16,7 @@ namespace CuRmlGUI.RenderTest
         public static int Run(bool flip, string fontPath, string family)
         {
             Console.WriteLine($"\n=== ShadowTest (flip={flip}) ===");
-            string iconDir = @"D:\BepInEx\CuRmlGUI\assets\icons".Replace("\\", "/");
+            string iconDir = @"D:\BepInEx\CuRmlGUI\tools\render-test\icons".Replace("\\", "/");
             string css = Css.Replace("__FAMILY__", family ?? "").Replace("__ICON__", iconDir + "/icon_return.png");
             using (var bmp = ControlsTest.RenderCss(Rml, css, fontPath, W, H))
             {

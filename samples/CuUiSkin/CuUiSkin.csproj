@@ -18,8 +18,8 @@
 
   <ItemGroup>
     <!-- 暂停菜单 / HUD 图标：由游戏 sprite 转成的 120x120 直通 RGBA，嵌进本模组 DLL，
-         运行时不解压文件（原版 PNG 在 UGUI 里会失败）。 -->
-    <EmbeddedResource Include="..\..\assets\icons\*.rgba" Link="icons\%(Filename)%(Extension)">
+         运行时不解压文件（原版 PNG 在 UGUI 里会失败）。图标属本模组资源，本目录 icons\。 -->
+    <EmbeddedResource Include="icons\*.rgba" Link="icons\%(Filename)%(Extension)">
       <LogicalName>icons.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
   </ItemGroup>

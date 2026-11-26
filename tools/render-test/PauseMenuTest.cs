@@ -77,16 +77,16 @@ namespace CuRmlGUI.RenderTest
             // 局部更新：真实暂停菜单文档上「无变化 → 跳过渲染」「改图标/文字 → 只重画小区域」，
             // 且局部结果必须和整帧重绘逐像素一致。
             failures += PartialUpdateTest.RunPauseDoc(flip, fontPath, family, rml, css,
-                @"D:\BepInEx\CuRmlGUI\assets\icons", W, H);
+                @"D:\BepInEx\CuRmlGUI\samples\CuUiSkin\icons", W, H);
 
             Console.WriteLine(failures == 0 ? "  ALL PAUSE CHECKS PASSED" : $"  {failures} PAUSE CHECK(S) FAILED");
             return failures;
         }
 
-        /// <summary>把图标注册进离屏宿主（读 assets/icons/*.rgba，和插件里嵌入的是同一批字节）。</summary>
+        /// <summary>把图标注册进离屏宿主（读 samples/CuUiSkin/icons/*.rgba，和插件里嵌入的是同一批字节）。</summary>
         private static void RegisterIcons()
         {
-            string dir = @"D:\BepInEx\CuRmlGUI\assets\icons";
+            string dir = @"D:\BepInEx\CuRmlGUI\samples\CuUiSkin\icons";
             foreach (string name in new[] { "return", "suicide", "settings", "exit", "spot",
                                             "suicide0", "suicide1", "suicide2", "suicide3", "suicide4" })
             {

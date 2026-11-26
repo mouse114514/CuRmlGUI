@@ -37,10 +37,6 @@
       <HintPath>E:\work\Cu-SaveManager-main\references\0Harmony.dll</HintPath>
       <Private>false</Private>
     </Reference>
-    <Reference Include="Assembly-CSharp">
-      <HintPath>C:\Program Files (x86)\Steam\steamapps\common\Casualties Unknown\CasualtiesUnknown_Data\Managed\Assembly-CSharp.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
     <Reference Include="UnityEngine">
       <HintPath>E:\work\Cu-SaveManager-main\references\UnityEngine.dll</HintPath>
       <Private>false</Private>

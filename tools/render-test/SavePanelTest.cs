@@ -58,7 +58,7 @@ namespace CuRmlGUI.RenderTest
 
         private static void RegisterIcons()
         {
-            string dir = @"D:\BepInEx\CuRmlGUI\assets\icons";
+            string dir = @"D:\BepInEx\CuRmlGUI\samples\CuUiSkin\icons";
             foreach (string name in new[] { "saveicon", "playicon" })
             {
                 string path = Path.Combine(dir, name + ".rgba");
