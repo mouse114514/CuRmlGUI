@@ -107,13 +107,14 @@ namespace CuRmlGUI
         /// 诊断：把当前视图纹理与 GPU 玻璃层（抓屏源 / 折射结果）导出成 PNG，并返回一行
         /// 玻璃矩形描述。用于「合成按钮铺满整屏」这类只在真机出现的渲染问题 ——
         /// 几何诊断（元素盒/玻璃 rect）都正常时，靠这张图看出到底是哪一层在铺。
+        /// <paramref name="prefix"/> 非空时作为文件名前缀（供连拍帧不互相覆盖）。
         /// </summary>
-        public string DumpDiagnostics(string dir)
+        public string DumpDiagnostics(string dir, string prefix = "")
         {
             try
             {
                 System.IO.Directory.CreateDirectory(dir);
-                string view = System.IO.Path.Combine(dir, "view.png");
+                string view = System.IO.Path.Combine(dir, prefix + "view.png");
                 if (_texture != null)
                 {
                     try
@@ -132,7 +133,7 @@ namespace CuRmlGUI
                     }
                     catch (Exception e) { Debug.LogWarning("[CuRmlGUI] DumpDiagnostics view: " + e.Message); }
                 }
-                if (_glass != null) _glass.DumpSource(System.IO.Path.Combine(dir, "glass"));
+                if (_glass != null) _glass.DumpSource(System.IO.Path.Combine(dir, prefix + "glass"));
                 return _glass != null ? _glass.DescribeRects() : "glass=null";
             }
             catch (Exception e)

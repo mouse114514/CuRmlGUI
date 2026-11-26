@@ -101,6 +101,14 @@ namespace CuUiSkin
 
         private float _diag = 1f;
 
+        // F9 连拍诊断：相机移动 / 元素盒变化时逐帧导出 view+glass，捕获「铺满 / 一列」真实故障帧。
+        // 静止按 F10 只能拍到正常帧，bug 随相机运动，所以必须连拍。定位完删除整套 F9 逻辑。
+        private bool _burst;          // F9 开关
+        private int _burstFrame;      // 已连拍帧计数
+        private string _burstDir;
+        private const int BurstKeep = 40;   // 只保留最近 N 帧（每帧 3 张 PNG，防磁盘爆掉）
+        private const int BurstScreenEvery = 5; // 每 5 帧抓一张真实屏幕（CaptureScreenshot 代价高）
+
         private void Update()
         {
             if (!EnsureCanvas()) return;
@@ -127,20 +135,88 @@ namespace CuUiSkin
             try { _view.Update(); ForwardMouse(); }
             catch (Exception e) { Log?.LogError("[CuRmlGUI] HudSkin: " + e); }
 
-            // 诊断：F10 把当前视图纹理 + 玻璃层导出成 PNG，定位「几何正常但真机铺满」。
-            if (Input.GetKeyDown(KeyCode.F10))
+            // 诊断：F9 开关连拍，F10 单帧导出。定位「几何正常但真机铺满 / 一列」。
+            if (Input.GetKeyDown(KeyCode.F9)) ToggleBurst();
+            if (Input.GetKeyDown(KeyCode.F10)) DumpSingle();
+
+            // 连拍进行中：每帧导出当前视图 + 玻璃层，并记录元素盒，捕获运动中的故障帧。
+            if (_burst) BurstStep();
+        }
+
+        /// <summary>F10：把当前视图纹理 + 玻璃层导出成 PNG（单帧），并抓一张真实屏幕。</summary>
+        private void DumpSingle()
+        {
+            try
             {
+                string dir = System.IO.Path.Combine(
+                    System.Environment.GetFolderPath(System.Environment.SpecialFolder.Desktop), "CuUiSkin_dump");
+                string rects = _view.DumpDiagnostics(dir);
+                // 实际屏幕（游戏 + 我们 UI）：帧末异步保存，最直观还原用户所见。
+                try { ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, "screen.png")); }
+                catch (Exception e2) { Log?.LogWarning("[CuRmlGUI] F10 screen: " + e2.Message); }
+                Log?.LogInfo("[CuRmlGUI] F10 dump → " + dir + " rects=[" + rects + "]");
+            }
+            catch (Exception e) { Log?.LogError("[CuRmlGUI] F10 dump: " + e); }
+        }
+
+        /// <summary>F9：开关连拍。开时清空 burst 目录并重置帧计数。</summary>
+        private void ToggleBurst()
+        {
+            if (!_burst)
+            {
+                _burst = true;
+                _burstFrame = 0;
+                _burstDir = System.IO.Path.Combine(
+                    System.Environment.GetFolderPath(System.Environment.SpecialFolder.Desktop),
+                    "CuUiSkin_dump", "burst");
                 try
                 {
-                    string dir = System.IO.Path.Combine(
-                        System.Environment.GetFolderPath(System.Environment.SpecialFolder.Desktop), "CuUiSkin_dump");
-                    string rects = _view.DumpDiagnostics(dir);
-                    // 实际屏幕（游戏 + 我们 UI）：帧末异步保存，最直观还原用户所见。
-                    try { ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(dir, "screen.png")); }
-                    catch (Exception e2) { Log?.LogWarning("[CuRmlGUI] F10 screen: " + e2.Message); }
-                    Log?.LogInfo("[CuRmlGUI] F10 dump → " + dir + " rects=[" + rects + "]");
+                    if (System.IO.Directory.Exists(_burstDir)) System.IO.Directory.Delete(_burstDir, true);
+                    System.IO.Directory.CreateDirectory(_burstDir);
                 }
-                catch (Exception e) { Log?.LogError("[CuRmlGUI] F10 dump: " + e); }
+                catch (Exception e) { Log?.LogWarning("[CuRmlGUI] F9 burst reset: " + e.Message); }
+                Log?.LogInfo("[CuRmlGUI] F9 burst ON → " + _burstDir);
+            }
+            else
+            {
+                _burst = false;
+                Log?.LogInfo("[CuRmlGUI] F9 burst OFF frames=" + _burstFrame);
+            }
+        }
+
+        /// <summary>连拍一帧：导出 view+glass PNG，记录元素盒，清理超龄帧。</summary>
+        private void BurstStep()
+        {
+            if (_view == null || _burstDir == null) return;
+            int k = _burstFrame;
+            string prefix = "frame_" + k + "_";
+            try
+            {
+                string rects = _view.DumpDiagnostics(_burstDir, prefix);
+                if (k % BurstScreenEvery == 0)
+                    ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(_burstDir, prefix + "screen.png"));
+                Log?.LogInfo("[CuRmlGUI] burst #" + k + " " + BuildDiagnosticsLine() + " glass=[" + rects + "]");
+                CleanupBurst(k);
+                _burstFrame++;
+            }
+            catch (Exception e) { Log?.LogError("[CuRmlGUI] F9 burst: " + e); }
+        }
+
+        /// <summary>删除超过 BurstKeep 帧的旧连拍 PNG，只留最近一段（防磁盘被连拍塞爆）。</summary>
+        private void CleanupBurst(int current)
+        {
+            if (_burstDir == null) return;
+            int removeUpTo = current - BurstKeep;
+            if (removeUpTo < 0) return;
+            foreach (var f in System.IO.Directory.GetFiles(_burstDir, "frame_*"))
+            {
+                string name = System.IO.Path.GetFileNameWithoutExtension(f); // frame_12_view → 取 12
+                string[] parts = name.Split('_');
+                if (parts.Length < 2) continue;
+                if (int.TryParse(parts[1], out int j) && j < removeUpTo)
+                {
+                    try { System.IO.File.Delete(f); } catch { }
+                }
             }
         }
 
@@ -446,6 +522,87 @@ namespace CuUiSkin
                     + ") size=" + Fmt(pw) + "x" + Fmt(ph));
                 printed++;
             }
+        }
+
+        /// <summary>
+        /// 连拍专用：一行紧凑诊断（元素盒 + moodles + 左侧列原生大件），供 F9 逐帧记录。
+        /// 与 <see cref="LogDiagnostics"/> 逻辑一致，但全部拼进一个字符串，避免逐帧刷屏多行。
+        /// </summary>
+        private string BuildDiagnosticsLine()
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.Append("uiScale=").Append(Fmt(UiScale()))
+              .Append(" screen=").Append(_w).Append("x").Append(_h);
+
+            foreach (var s in HudDocument.Specs)
+            {
+                if (!_mirrors.TryGetValue(s.Id, out Mirror m))
+                {
+                    sb.Append(" | ").Append(s.Id).Append("=未解析");
+                    continue;
+                }
+                if (!DocRect(m.Native, out float l, out float t, out float w, out float h, out _))
+                {
+                    sb.Append(" | ").Append(s.Id).Append("=非RT");
+                    continue;
+                }
+                sb.Append(" | ").Append(s.Id)
+                  .Append(m.Active ? " act" : " off")
+                  .Append(_view.HasElement(s.Id) ? "" : " !!noelem")
+                  .Append(" [").Append(Fmt(l)).Append(",").Append(Fmt(t))
+                  .Append(",").Append(Fmt(w)).Append(",").Append(Fmt(h)).Append("]");
+                if (_view.GetElementRect(s.Id, out Rect dr))
+                    sb.Append("→(").Append(Fmt(dr.x)).Append(",").Append(Fmt(dr.y))
+                      .Append(",").Append(Fmt(dr.width)).Append(",").Append(Fmt(dr.height)).Append(")");
+                else
+                    sb.Append("→无盒");
+            }
+
+            sb.Append(" | moodles=").Append(_moodlesRoot != null ? _moodlesRoot.childCount : -1);
+            if (_moodlesRoot != null)
+            {
+                int n = 0;
+                for (int i = 0; i < _moodlesRoot.childCount && n < 4; i++)
+                {
+                    Transform c = _moodlesRoot.GetChild(i);
+                    var md = c.GetComponent<Moodle>();
+                    if (md == null) continue;
+                    if (DocRect(c, out float l, out float t, out float w, out float h, out _))
+                        sb.Append(" [").Append(md.type).Append(":")
+                          .Append(Fmt(l)).Append(",").Append(Fmt(t))
+                          .Append(",").Append(Fmt(w)).Append(",").Append(Fmt(h)).Append("]");
+                    n++;
+                }
+            }
+
+            // 左侧列（x<240）上的原生大件：给「不是我镜像出来的东西」定名
+            sb.Append(" | leftcol:");
+            int printed = 0, budget = 4000;
+            foreach (Transform d in AllDescendants(_canvas))
+            {
+                if (printed >= 12 || --budget <= 0) break;
+                if (d == null || d is not RectTransform rt) continue;
+                if (!rt.gameObject.activeInHierarchy) continue;
+                var c = new Vector3[4];
+                rt.GetWorldCorners(c);
+                float x0 = c[0].x, x1 = c[0].x, y0 = c[0].y, y1 = c[0].y;
+                for (int i = 1; i < 4; i++)
+                {
+                    if (c[i].x < x0) x0 = c[i].x;
+                    if (c[i].x > x1) x1 = c[i].x;
+                    if (c[i].y < y0) y0 = c[i].y;
+                    if (c[i].y > y1) y1 = c[i].y;
+                }
+                float px0 = RectTransformUtility.WorldToScreenPoint(null, new Vector3(x0, y1, 0f)).x;
+                float pw = (x1 - x0);
+                float ph = (y1 - y0);
+                if (px0 > 240f || pw < 40f || ph < 40f) continue;
+                sb.Append(" ").Append(d.name).Append("(").Append(Fmt(px0)).Append(",")
+                  .Append(Fmt(Screen.height - RectTransformUtility.WorldToScreenPoint(null, new Vector3(x0, y1, 0f)).y))
+                  .Append(",").Append(Fmt(pw)).Append("x").Append(Fmt(ph)).Append(")");
+                printed++;
+            }
+            return sb.ToString();
         }
 
         /// <summary>
