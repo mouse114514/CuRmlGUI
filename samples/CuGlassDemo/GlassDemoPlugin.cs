@@ -83,7 +83,7 @@ namespace CuGlassDemo
         private int _thickIdx = 1;      // 30px（比 13.15 更明显的一圈边缘弯曲）
         private int _strengthIdx = 3;   // 0.12（比 ReGlass 0.08 强，边缘更明显）
         private int _iorIdx = 2;        // 1.40（ReGlass 默认）
-        private int _rimIdx = 2;        // 0.20（ReGlass 默认）
+        private int _rimIdx = 1;        // 0.10（高光只留左上角一点；0.20 就又开始喧宾夺主）
         private int _stretchIdx = 2;    // 0.15（按形状拉伸）
 
         public void Init(ManualLogSource log) => _log = log;
