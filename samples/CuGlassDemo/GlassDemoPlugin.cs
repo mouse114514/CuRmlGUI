@@ -49,7 +49,7 @@ namespace CuGlassDemo
 
         // 圆角必须和主题 CSS 里的 .card 一致，否则玻璃网格的圆角会和 CSS 边框错开。
         private const int FrostedRadius = 28;
-        private const int LiquidRadius = 30;
+        private const int LiquidRadius = 28;
 
         /// <summary>折射带厚度（px）。0 = ReGlass 默认 13.15；再大就变成放大镜。</summary>
         private static readonly float[] ThicknessPresets = { 13.15f, 30f, 60f, 120f, 200f };

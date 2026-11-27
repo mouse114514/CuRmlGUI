@@ -149,14 +149,14 @@ outColor = mix(outColor, vec4(fresTint,1.0), fresnelFactor * refFresFac * 0.7 * 
 | 参数 | 默认 | 含义 / 调法 |
 |---|---|---|
 | `Mode` | `Frosted` | 磨砂 / 液态。**液态不走高斯模糊**，抓屏后原样直通。 |
-| `CapsuleRadius` | `true` | 液态圆角自动取 `min(宽,高)/2`（ReGlass 的 `cornerRadiusPx`），胶囊形面板/按钮。 |
-| `RefractionThickness` | 0 → 短边一半 | 折射带宽度（像素）。`0` = 按面板尺寸自动：短边的 `DefaultThicknessRatio`（0.5，上限 `DefaultThicknessMax` 200）—— 带盖到中心，整面成透镜。 |
+| `CapsuleRadius` | `false` | 液态圆角：`false` = **圆角矩形**（用 `CornerRadius`，面板不是胶囊）；`true` = 胶囊 `min(宽,高)/2`（只用于胶囊按钮/风格化面板）。 |
+| `RefractionThickness` | `13.15` | 折射带宽度（像素，固定）。`0` = 按面板短边自动（短边 `DefaultThicknessRatio` 0.5，带盖到中心 = 放大镜那套，**别当默认**）。 |
 | `RefractionIndex` | 1.5（ReGlass 1.4） | 折射率。1 = 不折射；本库调到 1.5 —— 边缘折得更深、镜面环更锐，体积感更强。 |
 | `RefractionStrength` | 0.12（ReGlass 0.08） | 位移 ≈ `系数 × 屏幕高度`（@1080p 边缘最大 ≈ 126px）。本库调强到 0.12，透镜「浮」得更明显。 |
-| `RefractionDispersion` | 7.0 | 色散强度（ReGlass `defaultRefDispersion`）。**当前只算不画**（见 §3.2 限制）：UV 数学在，但 GPU 因 SrcAlpha 混合做不了通道掩码，只画中性通道。将来接自定义 shader 才有彩边。 |
-| `RimIntensity` | 0（ReGlass 0.20） | 菲涅尔亮边强度。本库默认 0 = 关（用户要求去反光，液态只留纯折射）。方向无关。 |
+| `RefractionDispersion` | 7.0 | 色散强度（ReGlass `defaultRefDispersion`）。GPU 自定义 shader 三通道采样，彩边只在**边缘一圈**（中间的按形状拉伸不带色散）。 |
+| `RimIntensity` | 0（ReGlass 0.20） | 菲涅尔亮边强度。本库默认 0 = 关；开启时光源左上 45°、聚光指数 6，高光只留左上角（背光边 0）。 |
 | `ShadowStrength` | 0.35（ReGlass 0.208） | 外阴影强度。本库调强到 0.35 —— 玻璃板「浮」在背景上的体积感更强。0 = 关。 |
-| `CornerRadius` | 30 | 磨砂档圆角半径（液态档由 `CapsuleRadius` 接管）。 |
+| `CornerRadius` | 28 | 圆角半径（屏幕像素）。磨砂档直接用它；液态档 `CapsuleRadius=false` 时也用它。 |
 
 ### 3.5 和 ReGlass 的差异（已知限制）
 

@@ -45,6 +45,7 @@ namespace CuRmlGUI.RenderTest
             failures += CheckContains(liquid, "input[type=checkbox]", "液态·复选框");
             failures += CheckContains(liquid, "input[type=range] sliderbar", "液态·滑块圆钮");
             failures += CheckContains(liquid, "border-radius: 999px", "液态·按钮胶囊形");
+            failures += CheckContains(liquid, "border-radius: 28px", "液态·面板圆角矩形（28px，非胶囊——面板不该是胶囊型）");
             failures += CheckContains(liquid, "font-effect: shadow(", "液态·文字投影（保可读性）");
             failures += CheckContains(liquid, "inset 0 1px 0 rgba(255,255,255,0.55)", "液态·1px 硬亮边（无模糊半径）");
             failures += CheckNotContains(liquid, "backdrop-filter", "液态·不依赖 CSS 背景模糊（折射由 GPU 层负责）");

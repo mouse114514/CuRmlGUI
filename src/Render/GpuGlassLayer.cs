@@ -116,15 +116,17 @@ namespace CuRmlGUI.Render
         public GlassMode Mode { get; set; } = GlassMode.Frosted;
 
         /// <summary>圆角半径（屏幕像素）。磨砂档直接用这个值。</summary>
-        public int CornerRadius { get; set; } = 30;
+        public int CornerRadius { get; set; } = 28;
 
         /// <summary>
         /// 液态档的圆角是否自动取<b>胶囊形</b>（<c>min(宽, 高) / 2</c>）。
-        /// <para>ReGlass 就是这么画的（<c>cornerRadiusPx = 0.5 * Math.min(width, height)</c>，
-        /// 见 <c>LiquidGlassWidget</c> 构造函数）：参考图里主菜单那一整排胶囊形面板就是它。
-        /// 液态档默认 <b>true</b>；磨砂档不看这个值，仍用 <see cref="CornerRadius"/>。</para>
+        /// <para><b>默认 false = 关</b>：面板是<b>圆角矩形</b>，用 <see cref="CornerRadius"/>
+        /// （28px）。真实 UI 面板不是胶囊型（只有按钮才可能是胶囊，且不会有这么大的按钮）；
+        /// 胶囊会让大圆角把面板两端削掉、文字溢出面板范围。要胶囊按钮/胶囊面板再显式设 true
+        /// （ReGlass 参考图里那排胶囊形面板是它自己的风格，本库不默认）。
+        /// 磨砂档不看这个值，仍用 <see cref="CornerRadius"/>。</para>
         /// </summary>
-        public bool CapsuleRadius { get; set; } = true;
+        public bool CapsuleRadius { get; set; } = false;
 
         /// <summary>
         /// 磨砂档的边缘折射量（屏幕像素），只作用于网格最外一圈顶点；0 表示不做边缘折射。

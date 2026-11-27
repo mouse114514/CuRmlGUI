@@ -40,15 +40,16 @@ namespace CuRmlGUI
         public const string Css = @"
 /* ==== CuRmlGUI 液态玻璃主题预设（Liquid Glass，几乎全透明 + 折射边缘） ==== */
 
-/* 面板：极淡 tint（只为压一点点杂色，不能当磨砂用）+ 1px 亮边 + 顶部斜向高光。
-   radius 用 999px = 胶囊形（与 GpuGlassLayer.CapsuleRadius 的 min(宽,高)/2 一致，
-   RmlUi 会把超过短边一半的半径夹到短边一半）。
+/* 面板：极淡 tint（只为压一点点杂色，不能当磨砂用）。
+   radius 用 28px = **圆角矩形**（面板不是胶囊，只有按钮才可能是胶囊；
+   999px 会让大圆角把两端削掉、文字溢出面板，且实际 UI 里不存在胶囊型面板）。
+   与 GpuGlassLayer 的默认 CornerRadius(28) 一致，折射边缘贴合 CSS 边框。
    注意没有 inset 厚阴影 —— 液态玻璃的立体感来自折射，不来自阴影；
    外阴影交给 GpuGlassLayer 的阴影层（ReGlass 默认 0.208），CSS 不再重复画。 */
 .card {
   background-color: rgba(255,255,255,0.03);
   border-width: 0px;
-  border-radius: 999px;
+  border-radius: 28px;
   decorator: linear-gradient(160deg,
       rgba(255,255,255,0.10) 0%,
       rgba(255,255,255,0.02) 26%,
