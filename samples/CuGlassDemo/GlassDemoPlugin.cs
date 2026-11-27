@@ -15,14 +15,11 @@ namespace CuGlassDemo
     /// <see cref="FrostedGlassTheme.Apply"/> 一步接入，以及
     /// <see cref="FrostedGlassTheme"/> / <see cref="LiquidGlassTheme"/> 主题 CSS），不依赖 CCL。</para>
     ///
-    /// <para>按键（默认避让 F1/F2，免得和别的调试模组冲突）：</para>
+    /// <para>按键（只有两个，免得和别的模组抢功能键）：</para>
     /// <list type="bullet">
     /// <item><b>F8</b> 显示 / 隐藏面板</item>
-    /// <item><b>F9</b> 切换材质：磨砂（模糊） ⇄ 液态（折射，不模糊）</item>
-    /// <item><b>F10</b> 折射带厚度（0 = ReGlass 默认 13.15px）</item>
-    /// <item><b>F11</b> 折射位移强度（× 屏幕高度，ReGlass 默认 0.08）</item>
-    /// <item><b>F12</b> 菲涅尔高光边强度（方向无关）</item>
-    /// <item><b>F7</b> 折射率（1.00 = 完全不折射，用来证明画面弯折来自折射而不是别的；1.40 = ReGlass 默认）</item>
+    /// <item><b>TAB</b> 依次轮询参数：材质（磨砂 ⇄ 液态）→ 折射带厚度 → 位移强度 →
+    ///   高光 → 按形状拉伸 → 折射率 → 回到材质。当前值回显在面板的 s1~s5 上。</item>
     /// </list>
     ///
     /// <para>看什么：磨砂档背景被糊成雾、只剩大色块；液态档背景细节全在，但边缘被压缩、
@@ -42,11 +39,7 @@ namespace CuGlassDemo
             _overlay = gameObject.AddComponent<GlassDemoOverlay>();
             _overlay.Init(Logger);
 
-            // 着色器加载验证探针：始终在屏幕中央画彩虹三角形（bundle 里的自定义 shader），
-            // 左上角显示加载状态，用 BepInEx Logger 落日志。不绑触发键，验证完删除。
-            gameObject.AddComponent<RainbowProbe>().Init(Logger);
-
-            Logger.LogInfo("CuGlassDemo ready: F8 toggles the panel, F9 switches material.");
+            Logger.LogInfo("CuGlassDemo ready: F8 toggles the panel, TAB cycles the parameters.");
         }
     }
 
@@ -86,6 +79,12 @@ namespace CuGlassDemo
         private int _rimIdx = 1;        // 0.10（高光只留左上角一点；0.20 就又开始喧宾夺主）
         private int _stretchIdx = 2;    // 0.15（按形状拉伸）
 
+        /// <summary>TAB 轮询的参数个数（材质 + 5 个可调项）。</summary>
+        private const int ParamSteps = 6;
+
+        /// <summary>TAB 当前轮询到第几项（0 = 材质，1 = 厚度 …… 5 = 折射率）。</summary>
+        private int _step;
+
         public void Init(ManualLogSource log) => _log = log;
 
         private void Update()
@@ -95,22 +94,28 @@ namespace CuGlassDemo
             if (Input.GetKeyDown(KeyCode.F8)) SetVisible(!_visible);
             if (!_visible || _view == null) return;
 
-            bool changed = false;
-
-            if (Input.GetKeyDown(KeyCode.F9))
+            // **一个键（TAB）轮询全部参数**：材质 → 厚度 → 强度 → 高光 → 拉伸 → 折射率 → 循环。
+            // 6 个参数各占一个 F 键会把按键表撑到 F6~F12，跟别的模组抢键；
+            // 当前值回显在面板的 s1~s5 上，看一眼就知道这次改的是哪一项。
+            if (Input.GetKeyDown(KeyCode.Tab))
             {
-                _liquid = !_liquid;
-                // 两套主题的类名契约相同，换材质只需换一行 CSS + 换 GlassMode。
-                ReloadTheme();
-                changed = true;
-            }
-            if (Input.GetKeyDown(KeyCode.F10)) { _thickIdx = Next(_thickIdx, ThicknessPresets.Length); changed = true; }
-            if (Input.GetKeyDown(KeyCode.F11)) { _strengthIdx = Next(_strengthIdx, StrengthPresets.Length); changed = true; }
-            if (Input.GetKeyDown(KeyCode.F12)) { _rimIdx = Next(_rimIdx, RimPresets.Length); changed = true; }
-            if (Input.GetKeyDown(KeyCode.F7)) { _iorIdx = Next(_iorIdx, IndexPresets.Length); changed = true; }
-            if (Input.GetKeyDown(KeyCode.F6)) { _stretchIdx = Next(_stretchIdx, StretchPresets.Length); changed = true; }
+                switch (_step)
+                {
+                    case 0:
+                        _liquid = !_liquid;
+                        // 两套主题的类名契约相同，换材质只需换一行 CSS + 换 GlassMode。
+                        ReloadTheme();
+                        break;
+                    case 1: _thickIdx = Next(_thickIdx, ThicknessPresets.Length); break;
+                    case 2: _strengthIdx = Next(_strengthIdx, StrengthPresets.Length); break;
+                    case 3: _rimIdx = Next(_rimIdx, RimPresets.Length); break;
+                    case 4: _stretchIdx = Next(_stretchIdx, StretchPresets.Length); break;
+                    case 5: _iorIdx = Next(_iorIdx, IndexPresets.Length); break;
+                }
 
-            if (changed) ApplyParams();
+                _step = (_step + 1) % ParamSteps;
+                ApplyParams();
+            }
 
             int w = Mathf.Max(1, Screen.width), h = Mathf.Max(1, Screen.height);
             if (w != _w || h != _h)

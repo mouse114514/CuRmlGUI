@@ -41,8 +41,9 @@ namespace CuRmlGUI.RenderTest
             for (int i = 1; i <= 5; i++)
                 failures += Check(GlassDemoDocument.Rml.IndexOf("id=\"s" + i + "\"", StringComparison.Ordinal) >= 0,
                     "文档：状态行 s" + i);
-            failures += Check(GlassDemoDocument.Rml.IndexOf("F9", StringComparison.Ordinal) >= 0,
-                "文档：标注了 F9 切换材质");
+            failures += Check(GlassDemoDocument.Rml.IndexOf("F8", StringComparison.Ordinal) >= 0
+                               && GlassDemoDocument.Rml.IndexOf("TAB", StringComparison.Ordinal) >= 0,
+                "文档：只标注了 F8（显隐）与 TAB（轮询参数）两个键");
             failures += Check(GlassDemoDocument.Css.IndexOf("left: 12%", StringComparison.Ordinal) >= 0
                            && GlassDemoDocument.Css.IndexOf("width: 76%", StringComparison.Ordinal) >= 0,
                 "样式：面板用百分比定位（不硬编码像素）");

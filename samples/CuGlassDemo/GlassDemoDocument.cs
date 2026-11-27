@@ -24,11 +24,11 @@ namespace CuGlassDemo
 
     <div id=""keys"">
       <div id=""k1"">F8&nbsp;&nbsp;show / hide</div>
-      <div id=""k2"">F9&nbsp;&nbsp;material: frosted / liquid</div>
-      <div id=""k3"">F10 refraction thickness</div>
-      <div id=""k4"">F11 refraction strength</div>
-      <div id=""k5"">F12 rim highlight</div>
-      <div id=""k6"">F7&nbsp;&nbsp;index of refraction (1.00 = none) · F6&nbsp;&nbsp;shape stretch</div>
+      <div id=""k2"">TAB&nbsp;&nbsp;next parameter, in this order (one key for all of them):</div>
+      <div id=""k3"">1 material: frosted / liquid</div>
+      <div id=""k4"">2 refraction thickness · 3 refraction strength</div>
+      <div id=""k5"">4 rim highlight · 5 shape stretch</div>
+      <div id=""k6"">6 index of refraction (1.00 = none), then back to 1</div>
     </div>
 
     <div id=""state"">
