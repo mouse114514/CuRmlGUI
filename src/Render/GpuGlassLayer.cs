@@ -168,11 +168,11 @@ namespace CuRmlGUI.Render
         /// <summary>
         /// 液态档的<b>透镜强度</b>（径向透镜，中心放大/缩小、边缘压成一条缝）。
         ///
-        /// <para><b>默认 <see cref="GlassRefraction.DefaultConvexK"/>（0.30）</b>：凸透镜
-        /// 中心放大 <c>1/(1−k)</c> ≈ 1.43 倍、边缘一条细缝。设 0 则走 ReGlass 的边缘折射
-        /// 公式（见 <see cref="RefractionStrength"/>）。用户实测 ReGlass 边缘折射是
-        /// 「<b>边缘放大、中心正常</b>」（放大镜反了），透镜应该<b>中心成像</b>。
-        /// 凸 / 凹由 <see cref="LensMode"/> 决定。</para>
+        /// <para><b>默认 0 = 关</b>：走 ReGlass 的边缘折射公式（见 <see cref="RefractionStrength"/>）。
+        /// 用户实测 ReGlass 边缘折射是「<b>边缘放大、中心正常</b>」（放大镜反了），
+        /// 所以本库默认<b>不做透镜</b>，只保留边缘折射 + 按形状拉伸；
+        /// 要放大镜观感再显式给 <see cref="GlassRefraction.DefaultConvexK"/>（0.30，
+        /// 中心放大 <c>1/(1−k)</c> ≈ 1.43 倍）。凸 / 凹由 <see cref="LensMode"/> 决定。</para>
         /// </summary>
         public float LensStrength { get; set; } = 0f;
 
@@ -577,8 +577,8 @@ namespace CuRmlGUI.Render
 
                 bool liquid = Mode == GlassMode.Liquid;
 
-                // 液态档：圆角取胶囊形（min(宽,高)/2，ReGlass 的做法）；厚度默认按面板短边比例
-                // 自动（ResolveThickness：短边 0.5，见 GlassMeshBuilder）。
+                // 液态档：圆角取胶囊形（min(宽,高)/2，ReGlass 的做法）；厚度默认 13.15px 固定
+                // （RefractionThickness 的默认值，ResolveThickness 只对显式 0 走短边自动）。
                 if (liquid && CapsuleRadius)
                     radius = Mathf.Max(1, Mathf.RoundToInt(Mathf.Min(rect.width, rect.height) * 0.5f));
                 float thickness = liquid

@@ -20,8 +20,9 @@ namespace CuRmlGUI.Render
     ///   当作「玻璃表面在该点的入射倾角」—— 边缘处表面与视线垂直（掠射），中心处平行；</item>
     /// <item>用<b>斯涅尔定律</b> <c>θt = asin(sin θi / ior)</c> 求折射角，
     ///   位移量 <c>edge = -tan(θt - θi)</c>；</item>
-    /// <item>方向沿 <c>-n</c>（朝玻璃内部），乘 <c>0.08 × 屏幕高</c> 的强度，
-    ///   并且 <b>横向再乘 inSize.y/inSize.x</b>（宽屏下 X 方向被拉得更开）；</item>
+    /// <item>方向沿 <c>-n</c>（朝玻璃内部），乘 <c>0.08 × 屏幕高</c> 的强度；
+    ///   位移在像素空间<b>两轴各向同性</b>（ReGlass 把 refrOffset 加在归一化 UV 上，
+    ///   乘回屏幕尺寸时纵横比抵消）；</item>
     /// <item>最后 R/G/B 三通道各自按 <c>NR=0.985 / NG=1.000 / NB=1.015</c> 做一次色散，
     ///   这是边缘那圈彩色的来源。</item>
     /// </list>
@@ -30,8 +31,7 @@ namespace CuRmlGUI.Render
     /// 「按屏幕高度做纵横校正」的空间里算：<c>(p − 0.5·inSize)/inSize.y</c>。
     /// 距离单位 = <b>屏幕高度</b>（1.0 = 一整块屏幕高）。所以面板宽高、圆角、采样点
     /// 都要先除以屏幕高再进 SDF；出来的距离再 <c>× 屏幕高</c> 就是像素。
-    /// <see cref="GlassUnitSdf"/> 就是这个空间的实现，像素版 <see cref="RoundedRectSdf"/>
-    /// 保留给磨砂档与旧的调用方。</para>
+    /// <see cref="GlassUnitSdf"/> 就是这个空间的实现（像素版 SDF 已随旧折射实现一并删除）。</para>
     ///
     /// <para>这个类<b>不依赖 Unity</b>（只用 float），所以能被离线回归测试逐点验证；
     /// <see cref="GpuGlassLayer"/> 只负责把它算出的场烘进网格顶点。</para>
@@ -47,9 +47,10 @@ namespace CuRmlGUI.Render
 
         /// <summary>
         /// 径向透镜强度 <c>k = 0</c> 的哨兵：走 ReGlass 边缘折射公式（透镜关闭）。
-        /// <para><see cref="GpuGlassLayer.LensStrength"/> 默认是 <see cref="DefaultConvexK"/>（透镜开）；
-        /// 要回到 ReGlass 边缘折射就设 0。用户实测 ReGlass 边缘折射是「边缘放大、中心正常」
-        /// （放大镜反了），凸透镜才是放大镜的正确观感。</para>
+        /// <para><see cref="GpuGlassLayer.LensStrength"/> 默认就是 <b>0</b>（透镜关，
+        /// 走 ReGlass 边缘折射）；要放大镜观感再设 <see cref="DefaultConvexK"/>。
+        /// 用户实测 ReGlass 边缘折射是「边缘放大、中心正常」（放大镜反了），
+        /// 凸透镜才是放大镜的正确观感。</para>
         /// </summary>
         public const float DefaultLensK = 0f;
 
@@ -92,10 +93,11 @@ namespace CuRmlGUI.Render
         /// <summary>
         /// ReGlass 默认折射带厚度 <c>defaultRefThickness = 13.15</c>（像素）。
         ///
-        /// <para><b>库默认不再用它</b>：13.15px 是固定像素值，在 1080p 的大面板上只够弯折
-        /// 紧贴边框的一两像素，看起来像「一条细缝」，几乎看不出折射。现在默认走
-        /// <see cref="DefaultThicknessRatio"/>（按面板短边缩放）。这个常量保留作为
-        /// 出处记录与显式指定固定厚度时的参考值。</para>
+        /// <para><b>这也是本库 <see cref="GpuGlassLayer.RefractionThickness"/> 的默认值</b>：
+        /// 13.15px 是固定像素，只弯折紧贴边框的一小圈 —— 配上按形状拉伸（中间轻微错位），
+        /// 就是「边缘弯曲 + 中间平」的液态玻璃观感。
+        /// 传 <c>RefractionThickness = 0</c> 才走 <see cref="DefaultThicknessRatio"/>（按面板
+        /// 短边缩放，盖到中心 = 放大镜那套，别当默认）。</para>
         /// </summary>
         public const float DefaultThickness = 13.15f;
 
@@ -195,128 +197,6 @@ namespace CuRmlGUI.Render
         /// <summary>ReGlass 默认色 tint 透明度 <c>defaultTintAlpha = 0.0</c>（液态玻璃不加霜）。</summary>
         public const float DefaultTintAlpha = 0.0f;
 
-        /// <summary>
-        /// 圆角矩形有符号距离（像素，<b>内部为负</b>），同时给出<b>朝外</b>的单位法线。
-        ///
-        /// <para>这是 Inigo Quilez 的经典 <c>sdRoundBox</c>：先把点折到第一象限，
-        /// 减去「矩形半边长 − 圆角半径」得到拐角圆心系的坐标，再做圆角。法线在形状外
-        /// 是 <c>q/|q|</c>，在形状内（直边区域）退化成轴向，所以必须显式给出，
-        /// 不能靠距离梯度。</para>
-        /// </summary>
-        /// <param name="px">点 X（屏幕像素，y 向下）。</param>
-        /// <param name="py">点 Y。</param>
-        /// <param name="left">矩形左边界。</param>
-        /// <param name="top">矩形上边界。</param>
-        /// <param name="width">矩形宽（≤0 时返回一个很大的正距离）。</param>
-        /// <param name="height">矩形高。</param>
-        /// <param name="radius">圆角半径（会被夹到 min(宽,高)/2）。</param>
-        /// <param name="nx">朝外法线 X。</param>
-        /// <param name="ny">朝外法线 Y。</param>
-        public static float RoundedRectSdf(
-            float px, float py, float left, float top, float width, float height, float radius,
-            out float nx, out float ny)
-        {
-            nx = 0f;
-            ny = 0f;
-            if (width <= 0f || height <= 0f) return 1e6f;
-
-            float hw = width * 0.5f, hh = height * 0.5f;
-            float r = Math.Max(0f, Math.Min(radius, Math.Min(hw, hh)));
-
-            // 相对矩形中心的坐标，再折到第一象限（保留符号用于还原法线方向）。
-            float dx = px - (left + hw);
-            float dy = py - (top + hh);
-            float sx = dx < 0f ? -1f : 1f;
-            float sy = dy < 0f ? -1f : 1f;
-
-            float ax = Math.Abs(dx);
-            float ay = Math.Abs(dy);
-
-            // 拐角圆心系：w = |p| - (b - r)
-            float wx = ax - (hw - r);
-            float wy = ay - (hh - r);
-
-            float qx = wx > 0f ? wx : 0f;
-            float qy = wy > 0f ? wy : 0f;
-
-            float g = Math.Max(wx, wy);
-            float dist;
-            float mx, my;
-
-            if (g > 0f)
-            {
-                float l = (float)Math.Sqrt(qx * qx + qy * qy);
-                dist = l - r;
-                if (l > 1e-6f) { mx = qx / l; my = qy / l; }
-                else { mx = 0f; my = 0f; }
-            }
-            else
-            {
-                // 形状内部：法线退化为最近的边（哪条轴的余量更大就朝哪条轴）。
-                dist = g - r;
-                if (wx > wy) { mx = 1f; my = 0f; }
-                else { mx = 0f; my = 1f; }
-            }
-
-            nx = mx * sx;
-            ny = my * sy;
-            return dist;
-        }
-
-        /// <summary>
-        /// 边缘折射位移（像素，沿 <see cref="RoundedRectSdf"/> 给出的外法线方向取反）。
-        ///
-        /// <para>输出 <paramref name="ox"/>/<paramref name="oy"/> 是「采样点相对玻璃上该点的偏移」：
-        /// 玻璃上一点 <c>(x,y)</c> 应该去背景的 <c>(x+ox, y+oy)</c> 取色。</para>
-        /// </summary>
-        /// <param name="distancePx">该点的 SDF 距离（内部为负）。</param>
-        /// <param name="nx">朝外法线 X。</param>
-        /// <param name="ny">朝外法线 Y。</param>
-        /// <param name="thicknessPx">玻璃「厚度」= 折射影响带宽度（像素，&gt;0）。</param>
-        /// <param name="refractionIndex">折射率（≥1；1 = 不折射）。</param>
-        /// <param name="strengthPx">位移强度（像素）。ReGlass 取 0.08×屏幕高度。</param>
-        /// <param name="ox">输出：采样点 X 偏移。</param>
-        /// <param name="oy">输出：采样点 Y 偏移。</param>
-        public static void EdgeDisplacement(
-            float distancePx, float nx, float ny,
-            float thicknessPx, float refractionIndex, float strengthPx,
-            out float ox, out float oy)
-        {
-            ox = 0f;
-            oy = 0f;
-
-            // 玻璃外面 → 不折射。注意 depth == 0（正好在轮廓上）**要**算：
-            // 那是掠射极限，位移最大，液态玻璃最外一圈的「压缩镜像」就是它。
-            float depth = -distancePx;
-            if (depth < 0f || thicknessPx <= 0f || strengthPx == 0f) return;
-
-            float x = 1f - depth / thicknessPx;
-            if (x <= 0f) return;
-            if (x > 1f) x = 1f;
-
-            // 掠射角：边缘处 x=1 → θi=π/2（视线与表面垂直）；
-            // 向内 x→0 → θi→0（视线与表面平行，即「平玻璃」，无位移）。
-            float sinI = x * x;
-            float thetaI = (float)Math.Asin(sinI);
-
-            float ior = refractionIndex;
-            // 折射率 ≤ 1 = 没有折射（光从光疏到光密才会弯）。显式早退而不是夹到 1.0001 ——
-            // 夹紧会留下 ~1e-4 的假位移，视觉上是「边缘有一圈看不见的糊」。
-            if (ior <= 1.0001f) return;
-
-            float sinT = sinI / ior;
-            if (sinT > 1f) sinT = 1f;
-            float thetaT = (float)Math.Asin(sinT);
-
-            // tan(θt-θi) 为负（折射角小于入射角），取负号得到正的位移量。
-            float edge = -(float)Math.Tan(thetaT - thetaI);
-            if (edge <= 0f) return;
-
-            // 沿 −n（朝玻璃内部）位移：边缘看到的其实是玻璃内侧折射出来的背景。
-            ox = -nx * edge * strengthPx;
-            oy = -ny * edge * strengthPx;
-        }
-
         // ------------------------------------------------------------------ 径向凸透镜
 
         /// <summary>液态折射的<b>透镜模式</b>：凸透镜（中心放大）或凹透镜（中心缩小）。</summary>
@@ -332,7 +212,7 @@ namespace CuRmlGUI.Render
         /// <b>径向透镜位移</b>（球面：中心放大/缩小、边缘压缩成一条缝、轮廓无缝）——
         /// 替代 ReGlass 的「边缘折射」。
         ///
-        /// <para>ReGlass 的 <see cref="EdgeDisplacement"/> 是<b>玻璃板边缘折射</b>：位移沿法线、
+        /// <para>ReGlass 的 <see cref="ReGlassDisplacement"/> 是<b>玻璃板边缘折射</b>：位移沿法线、
         /// 大小在<b>边缘最大</b>、向中心衰减到 0 —— 平板玻璃只在边缘倒角处折射，中心是平玻璃。
         /// 实测观感是「<b>边缘放大、中心正常</b>」（放大镜反过来了），用户据此指出方向错误。</para>
         ///
@@ -520,8 +400,9 @@ namespace CuRmlGUI.Render
         /// </code>
         ///
         /// <para>返回的是<b>不含色散</b>的公共位移（对应 NG=1.0 那一路），R/B 的位移要再乘
-        /// <see cref="DispersionScale"/>。输出单位是<b>像素</b>（uv 方向），
-        /// 横向已乘 <c>screenH/screenW</c> —— 宽屏下 X 方向的位移会更大，这是 ReGlass 的观感来源之一。</para>
+        /// <see cref="DispersionScale"/>。输出单位是<b>像素</b>，<b>X/Y 各向同性</b>：
+        /// 都是 <c>-n · edge · strength · screenH</c>（ReGlass 把 refrOffset 加在归一化 UV 上，
+        /// 乘回屏幕尺寸时纵横比抵消）。</para>
         /// </summary>
         /// <param name="distanceGlass">该点的 SDF 距离（<b>玻璃单位</b>，内部为负）。</param>
         /// <param name="nx">朝外法线 X。</param>
@@ -567,13 +448,16 @@ namespace CuRmlGUI.Render
             float edge = -(float)Math.Tan(thetaT - thetaI);
             if (edge <= 0f || float.IsNaN(edge)) return;
 
-            // 各向异性：X 方向按 inSize.y/inSize.x 放大。
-            // refrOffset 是**玻璃单位**（1.0 = 屏幕高），要转成像素必须再乘屏幕高：
-            //   refrOffset.x = -normal.x * edge * strength * (inSize.y/inSize.x)   [玻璃单位]
-            //   ox = refrOffset.x * inSize.y = -nx * edge * strength * aspect * screenH
-            //   oy = refrOffset.y * inSize.y = -ny * edge * strength * screenH
-            float aspect = screenH / screenW;
-            ox = -nx * edge * strength * aspect * screenH;
+            // 像素位移在 X/Y 上各向同性：refrOffset 加在**归一化 UV** 上（shader 里
+            // disp = sample(uv + refrOffset)），乘回屏幕尺寸时 vec2(inSize.y/inSize.x, 1)
+            // 的纵横比正好抵消 —— 两轴都是 -n·edge·strength·screenH。
+            //   refrOffset.x = -normal.x·edge·strength·(inSize.y/inSize.x)  [UV 分数]
+            //   refrOffset.y = -normal.y·edge·strength·1.0                 [UV 分数]
+            //   ox = refrOffset.x·screenW = -nx·edge·strength·screenH
+            //   oy = refrOffset.y·screenH = -ny·edge·strength·screenH
+            // 注意：之前错误地在 ox 上多乘了 screenH/screenW，把左右边缘折射压到
+            // 短边比例的 56%（16:9）—— 已按 ReGlass 真实采样空间修正。
+            ox = -nx * edge * strength * screenH;
             oy = -ny * edge * strength * screenH;
         }
 

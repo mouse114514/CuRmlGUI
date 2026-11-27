@@ -186,7 +186,7 @@ namespace CuGlassDemo
             WebGuiFonts.LoadDefault(_view);
 
             // 一步接入（主题 Apply）：载入「主题 CSS + 演示页 CSS」并启用 GPU 玻璃层，
-            // 初始材质 = _liquid。后续 F9 只切 Mode + 重载 CSS（见 ReloadTheme）。
+            // 初始材质 = _liquid。后续 TAB 轮询到材质档只切 Mode + 重载 CSS（见 ReloadTheme）。
             var glass = _liquid
                 ? LiquidGlassTheme.Apply(_view, GlassDemoDocument.Rml, GlassDemoDocument.Css, PanelId)
                 : FrostedGlassTheme.Apply(_view, GlassDemoDocument.Rml, GlassDemoDocument.Css, PanelId);
