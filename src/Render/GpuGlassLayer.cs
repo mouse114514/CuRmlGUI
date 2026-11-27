@@ -818,6 +818,14 @@ namespace CuRmlGUI.Render
             _material.SetTexture("_MainTex", _glass);
             _material.SetColor("_Color", new Color(1f, 1f, 1f, Mathf.Clamp01(PresentAlpha)));
 
+            // 色散材质同样要绑背景纹理：它是独立的 Material，_MainTex 不设的话 frag 里
+            // tex2D(_MainTex, uv) 采样到的是 Unity 的默认白纹理 → 整个面板**纯白**。
+            if (_dispMaterial != null)
+            {
+                _dispMaterial.SetTexture("_MainTex", _glass);
+                _dispMaterial.SetColor("_Color", new Color(1f, 1f, 1f, Mathf.Clamp01(PresentAlpha)));
+            }
+
             float s = PresentScale;
             if (s <= 0.001f) return;
 
