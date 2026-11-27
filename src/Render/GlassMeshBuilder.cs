@@ -213,34 +213,51 @@ namespace CuRmlGUI.Render
                             out ox, out oy);
                     }
 
+                    // 边缘折射位移单独记一份：色散**只作用于这一部分**。
+                    // 中间的按形状拉伸是整体光路变形，不产生彩边 —— 真实玻璃的彩虹只在
+                    // 光弯得最狠的边缘出现，平坦的中间面不该有。之前把色散乘在整个位移上，
+                    // 中间被拉伸也出彩边，看上去就是「整块都花」。
+                    float edgeX = ox, edgeY = oy;
+
                     // 按面板形状的各向异性拉伸（长透镜 → 长反射）：叠在边缘折射之上。
                     // 中心是轴心（不动），离中心越远拉得越多，长轴比短轴拉得多。
+                    float stretchX = 0f, stretchY = 0f;
                     if (stretchK > 0f)
                     {
                         float sox, soy;
                         GlassRefraction.EllipticalLensDisplacement(
                             px, py, cx, cy, width * 0.5f, height * 0.5f, stretchK,
                             out sox, out soy, lensExponent);
+                        stretchX = sox;
+                        stretchY = soy;
                         ox += sox;
                         oy += soy;
                     }
 
                     // 位移夹到对角线以内：极端参数下采样点不能跑到屏幕外太远
-                    // （RT 是 Clamp 采样，跑太远会整片糊成一个颜色）。
+                    // （RT 是 Clamp 采样，跑太远会整片糊成一个颜色）。边缘/拉伸等比夹，
+                    // 保证 sr=1 时三通道回到同一个中性采样点（无色散处无跳变）。
                     float len = (float)Math.Sqrt(ox * ox + oy * oy);
                     if (len > maxOffset && len > 1e-4f)
                     {
                         float scale = maxOffset / len;
                         ox *= scale;
                         oy *= scale;
+                        edgeX *= scale;
+                        edgeY *= scale;
+                        stretchX *= scale;
+                        stretchY *= scale;
                     }
 
-                    // 三通道各自的 UV：位移 × (1 - (N-1)·disp)。NG=1.000 时倍率为 1（中性通道）。
+                    // 三通道各自的 UV：色散只乘在**边缘折射**上（R 偏 1.105、B 收 0.895），
+                    // 拉伸两通道共用中性偏移 —— 中间面不出现彩边，色散只在边缘一圈。
                     float sr = GlassRefraction.DispersionScale(GlassRefraction.DispersionR, dispersion);
                     float sb = GlassRefraction.DispersionScale(GlassRefraction.DispersionB, dispersion);
                     float u = (px + ox) / screenWidth, v = (py + oy) / screenHeight;
-                    float ru = (px + ox * sr) / screenWidth, rv = (py + oy * sr) / screenHeight;
-                    float bu = (px + ox * sb) / screenWidth, bv = (py + oy * sb) / screenHeight;
+                    float ru = (px + edgeX * sr + stretchX) / screenWidth,
+                          rv = (py + edgeY * sr + stretchY) / screenHeight;
+                    float bu = (px + edgeX * sb + stretchX) / screenWidth,
+                          bv = (py + edgeY * sb + stretchY) / screenHeight;
 
                     // 折射层本身是全不透明的：材质色控制整体强度（目前只画中性通道，_Color=(1,1,1,pa)）。
                     // 三套 UV（Uvs / RedUvs / BlueUvs）都算出来：R/B 是 ReGlass 的色散数学，

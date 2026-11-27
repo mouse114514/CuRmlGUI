@@ -124,7 +124,7 @@ namespace CuRmlGUI.RenderTest
             // —— 5) 色散：同一边缘点，R 偏移 > G 偏移 > B 偏移（ReGlass 的 NR/NG/NB）——
             // (a) 精确版：直接读网格上边缘顶点的三套 UV（源 y 坐标 = uv.v × 屏幕高）。
             //     这是色散被烘进网格的**确切**证据，不受 8-bit 读回量化影响。
-            float topV = FindTopEdgeV(mesh, cx, PTop, out float topRv, out float topBv);
+            float topV = FindNearV(mesh, cx, PTop, out float topRv, out float topBv);
             failures += Check(topRv > topV + 1e-4f && topV > topBv + 1e-4f,
                 $"色散(网格UV)：上边缘顶点 源y R({topRv * H:0.0}) > G({topV * H:0.0}) > B({topBv * H:0.0})");
 
@@ -137,6 +137,25 @@ namespace CuRmlGUI.RenderTest
             float syB = MeanSourceY(glassB, (int)cx, (int)PTop + 2, (int)PTop + 10);
             failures += Check(syR > syG + 0.3f, $"色散(渲染)：上边缘源 y 均值 R({syR:0.0}) > G({syG:0.0})");
             failures += Check(syG >= syB - 0.3f, $"色散(渲染)：B 不反超 G（G {syG:0.0} vs B {syB:0.0}）");
+
+            // —— 5b) 色散只在边缘、中间（拉伸区）为零 ——
+            //     回归守卫：之前把色散乘在**整个**位移上，中间的按形状拉伸也被乘了
+            //     1.105/0.895 → 整块面板都出彩边（用户报「色散写得非常奇怪」）。
+            //     真实玻璃的彩虹只在光弯得最狠的边缘出现，平坦的中间面没有。
+            //     单独建一个「薄厚度(13.15) + 拉伸(0.15)」网格：取厚度带外、拉伸位移
+            //     明显的点 (cx+75, cy)，它的 R/G/B 必须重合；边缘点必须分离。
+            var midMesh = new GlassMesh();
+            GlassMeshBuilder.BuildLiquid(midMesh, PLeft, PTop, PWidth, PHeight, PRadius,
+                GlassRefraction.DefaultThickness, PIndex, W, H,
+                strength: GlassRefraction.DefaultStrength, stretchK: GlassRefraction.DefaultStretchK);
+            float midV = FindNearV(midMesh, cx + 75f, cy, out float midR, out float midB);
+            float edgeV = FindNearV(midMesh, cx, PTop, out float edgeR, out float edgeB);
+            float midDx = Math.Abs(midR - midV) * H, midDb = Math.Abs(midB - midV) * H;
+            float edgeDx = Math.Abs(edgeR - edgeV) * H, edgeDb = Math.Abs(edgeB - edgeV) * H;
+            failures += Check(midDx < 0.2f && midDb < 0.2f,
+                $"色散(中间)：厚度带外拉伸区 R/B 与 G 重合（ΔR {midDx:0.00}px / ΔB {midDb:0.00}px）");
+            failures += Check(edgeDx > 0.5f || edgeDb > 0.5f,
+                $"色散(边缘)：边缘点三通道分离（ΔR {edgeDx:0.0}px / ΔB {edgeDb:0.0}px）");
 
             // —— 6) 高光边：只在朝向光源的<b>左上角</b>亮，其余位置几乎不亮（环境底光 = 0）。
             //    高光一旦铺满一圈就是「白描边」而不是玻璃，所以这里只要求角上有亮边、背光边不亮。
@@ -344,10 +363,10 @@ namespace CuRmlGUI.RenderTest
         }
 
         /// <summary>
-        /// 找网格里最接近 <paramref name="px"/>/<paramref name="py"/> 的顶点（应在面板上边缘），
+        /// 找网格里最接近 <paramref name="px"/>/<paramref name="py"/> 的顶点，
         /// 返回它的 G 通道源 y（uv.v × 屏幕高），并带出 R / B 通道的源 y —— 用于验证色散。
         /// </summary>
-        private static float FindTopEdgeV(GlassMesh mesh, float px, float py,
+        private static float FindNearV(GlassMesh mesh, float px, float py,
                                           out float redV, out float blueV)
         {
             int best = -1;
