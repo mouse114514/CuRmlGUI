@@ -24,7 +24,8 @@ namespace CuRmlGUI.RenderTest
     ///   蓝最小（ReGlass 的 <c>NR=0.985 / NG=1.000 / NB=1.015</c>）—— 这是边缘彩边的来源；</item>
     /// <item>离边缘超过厚度：回到同一位置（中心必须是干净的）；</item>
     /// <item>高光边：上、下边缘都有亮边，但<b>方向性</b>——上（朝向光源，光从上方偏左来）
-    ///   明显亮于下（背光，只剩环境底光），符合真实玻璃边缘反光；</item>
+    ///   明显亮于下（背光，只剩环境底光），符合真实玻璃边缘反光；且光带<b>很窄</b>
+    ///   （4px 内衰减完），是贴着边缘的反光细线而不是一层白描边；</item>
     /// <item><b>胶囊形</b>：圆角 = min(宽,高)/2，锐角拐角处没有顶点（拐角被磨圆了）；</item>
     /// <item><b>外阴影</b>：阴影网格确实延伸到面板轮廓<b>之外</b>，且那里 alpha 非零。</item>
     /// </list>
@@ -80,7 +81,10 @@ namespace CuRmlGUI.RenderTest
             Rasterize(mesh, mesh.BlueUvs, backdrop, W, H, glassB);
 
             var rim = new GlassMesh();
-            GlassMeshBuilder.BuildRim(rim, PLeft, PTop, PWidth, PHeight, PRadius, 1f, W, H);
+            // 用与 GpuGlassLayer 运行时的同一组默认值（光带宽度 / 硬度），
+            // 免得测试断言的是「宽亮带」而游戏里画的是「细反光」。
+            GlassMeshBuilder.BuildRim(rim, PLeft, PTop, PWidth, PHeight, PRadius, 1f, W, H,
+                GlassRefraction.DefaultRimRange, GlassRefraction.DefaultRimHardness);
             byte[] fullPixels = (byte[])glassG.Clone();
             Rasterize(rim, rim.Uvs, backdrop, W, H, fullPixels);
 
@@ -142,6 +146,13 @@ namespace CuRmlGUI.RenderTest
                 $"高光边：上({rimTop:0})/下({rimBottom:0})边缘都有亮边");
             failures += Check(rimTop > rimBottom * 1.5f,
                 $"高光边：上比下亮（方向性，上 {rimTop:0} vs 下 {rimBottom:0}）");
+            // 光带要窄——从边缘往里 4px，高光权重应已衰减到很低：贴着边缘的反光细线，
+            // 不是一层白描边。直接断言 FresnelAlpha（避免 RimAlphaAt 的 3px 取样半径
+            // 把内侧更亮的顶点带进来）。ReGlass 的宽亮带在同处仍有 ~0.196。
+            float f4 = GlassRefraction.FresnelAlpha(
+                -4f / H, H, GlassRefraction.DefaultRimRange, GlassRefraction.DefaultRimHardness, 1f, 1f);
+            failures += Check(f4 < 0.10f,
+                $"高光边：4px 处权重已衰减到 {f4:0.000}（细线而非一层白边）");
 
             // —— 7) 胶囊形：圆角 = min(宽,高)/2，锐角拐角被磨圆（该处没有顶点）——
             failures += Check(MinCornerVertexDistance(PLeft, PTop, PRadius, mesh) > 5f,

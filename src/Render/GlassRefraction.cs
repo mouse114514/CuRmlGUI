@@ -137,6 +137,19 @@ namespace CuRmlGUI.Render
         /// </summary>
         public const float DefaultRimAmbient = 0.25f;
 
+        /// <summary>
+        /// 本库默认的<b>菲涅尔光带宽度</b>（像素）。越窄越像反光、越宽越像白描边：
+        /// ReGlass 的 <see cref="DefaultFresnelRange"/> = 39.71 会铺出一圈 ~11px 的宽亮带
+        /// （观感像一圈白边），本库压到 26 ≈ ~2.4px 的细线，才像玻璃边缘的高光反射。
+        /// </summary>
+        public const float DefaultRimRange = 26f;
+
+        /// <summary>
+        /// 本库默认的<b>菲涅尔硬度</b>。抬高 <c>pow</c> 的常数项会让边缘几像素内饱和成一块
+        /// （白边的来源之一），本库压到 0.05 让高光保持「贴着边缘的细渐变」。
+        /// </summary>
+        public const float DefaultRimHardness = 0.05f;
+
         /// <summary>ReGlass 默认眩光范围 <c>defaultGlareRange = 30.0</c>（像素）。</summary>
         public const float DefaultGlareRange = 30.0f;
 

@@ -204,6 +204,19 @@ namespace CuRmlGUI.Render
         public float RimPower { get; set; } = 2.5f;
 
         /// <summary>
+        /// 菲涅尔光带宽度（像素）。<b>越窄越像反光、越宽越像白描边</b>：
+        /// ReGlass 默认 39.71 会铺出一圈 ~11px 的宽亮带（观感像白边），
+        /// 默认压到 26 ≈ ~2.4px 的细线，才像玻璃边缘的高光反射。
+        /// </summary>
+        public float RimRange { get; set; } = GlassRefraction.DefaultRimRange;
+
+        /// <summary>
+        /// 菲涅尔硬度。抬高 <c>pow</c> 的常数项、让边缘几像素内饱和成一块（白边来源之一），
+        /// 默认压到 0.05 让高光保持「贴着边缘的细渐变」而不是平坦亮带。
+        /// </summary>
+        public float RimHardness { get; set; } = GlassRefraction.DefaultRimHardness;
+
+        /// <summary>
         /// 菲涅尔高光色（默认冷白，带一点蓝——玻璃边缘反光通常偏冷，纯白显假）。
         /// 只乘在 rim 网格的 RGB 上，alpha 仍由顶点菲涅尔衰减决定。
         /// </summary>
@@ -585,7 +598,7 @@ namespace CuRmlGUI.Render
 
                     GlassMeshBuilder.BuildRim(_scratch, rect.x, rect.y, rect.width, rect.height,
                         radius, rim, sw, sh,
-                        GlassRefraction.DefaultFresnelRange, GlassRefraction.DefaultFresnelHardness,
+                        RimRange, RimHardness,
                         RimLight.x, RimLight.y, RimPower);
                     ApplyMesh(p.RimMesh, _scratch, _scratch.Uvs);
 

@@ -67,8 +67,8 @@ namespace CuGlassDemo
         /// <summary>折射率。1.0 表示不折射（对照组）；1.40 是 ReGlass 默认 defaultRefFactor。</summary>
         private static readonly float[] IndexPresets = { 1.00f, 1.20f, 1.40f, 1.50f, 2.00f };
 
-        /// <summary>菲涅尔高光边强度。</summary>
-        private static readonly float[] RimPresets = { 0f, 0.40f, 0.85f, 1.00f };
+        /// <summary>菲涅尔高光边强度。ReGlass 默认 0.20（再高就成「白描边」而不是反光）。</summary>
+        private static readonly float[] RimPresets = { 0f, 0.10f, 0.20f, 0.35f, 0.55f };
 
         private ManualLogSource _log;
         private WebGuiView _view;
@@ -80,7 +80,7 @@ namespace CuGlassDemo
         private int _thickIdx = 0;      // auto
         private int _strengthIdx = 2;   // 0.08（ReGlass 默认）
         private int _iorIdx = 2;        // 1.40（ReGlass 默认）
-        private int _rimIdx = 2;        // 0.85
+        private int _rimIdx = 2;        // 0.20（ReGlass 默认）
 
         public void Init(ManualLogSource log) => _log = log;
 
