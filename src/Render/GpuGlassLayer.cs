@@ -133,12 +133,15 @@ namespace CuRmlGUI.Render
 
         /// <summary>
         /// 液态档的「玻璃厚度」= 折射影响带宽度（屏幕像素，从边缘往内算）。
-        /// <b>0 = 按面板尺寸自动</b>：短边的 <see cref="GlassRefraction.DefaultThicknessRatio"/>（0.5，
-        /// 上限 <see cref="GlassRefraction.DefaultThicknessMax"/>）—— 折射带盖到面板中心，
-        /// 整个面都成透镜。
-        /// 越厚，折射带越宽、透镜感越像一整块厚玻璃；越薄越像薄片玻璃（只有边缘一圈畸变）。
+        /// <b>默认 <see cref="GlassRefraction.DefaultThickness"/> = 13.15（ReGlass 默认）</b>——
+        /// 折射只发生在边缘那一条带里，中间是平的：这才是「液态玻璃」的观感
+        /// （<b>边缘弯曲 + 中间轻微错位</b>），强调扭曲而不是缩放。
+        ///
+        /// <para><b>注意</b>：厚度越大，折射带越宽；到<b>短边一半</b>就盖满整个面板，
+        /// 中间也变成最大位移 → 看起来是<b>放大镜</b>而不是玻璃。要放大镜感请显式给大值，
+        /// 不要当作默认。传 0 = 按面板尺寸自动（短边的 0.5，即放大镜那套）。</para>
         /// </summary>
-        public float RefractionThickness { get; set; }
+        public float RefractionThickness { get; set; } = GlassRefraction.DefaultThickness;
 
         /// <summary>
         /// 液态档的折射率（默认 <see cref="GlassRefraction.DefaultIndex"/> = 1.5）。1 = 不折射；
@@ -195,13 +198,18 @@ namespace CuRmlGUI.Render
 
         /// <summary>
         /// 菲涅尔<b>光源方向</b>（屏幕像素空间，<b>y 向下</b>，<b>指向光源</b>）。
-        /// 默认 <c>(-0.5, -1)</c> = 光从上方偏左来 → 顶边 + 左上角最亮，右/底边只剩环境底光。
-        /// 改它可模拟不同方向的环境光；内部会归一化。
+        /// 默认左上 45°（<see cref="GlassRefraction.DefaultRimLightX"/>/<see cref="GlassRefraction.DefaultRimLightY"/>），
+        /// 配合 <see cref="RimPower"/> = 6 让高光只压在<b>左上角</b>：上/左边缘一点、右/底边没有。
+        /// 内部会归一化；改它可模拟不同方向的环境光。
         /// </summary>
-        public Vector2 RimLight { get; set; } = new Vector2(-0.5f, -1f);
+        public Vector2 RimLight { get; set; } =
+            new Vector2(GlassRefraction.DefaultRimLightX, GlassRefraction.DefaultRimLightY);
 
-        /// <summary>菲涅尔聚光指数（越大亮带越集中在朝向光源的边，默认 2.5）。</summary>
-        public float RimPower { get; set; } = 2.5f;
+        /// <summary>
+        /// 菲涅尔聚光指数（默认 <see cref="GlassRefraction.DefaultRimPower"/> = 6）：
+        /// <c>pow(dot, 6)</c> 把高光死死压在正对光源的角上，其余边快速归零 —— 避免高光铺满一圈。
+        /// </summary>
+        public float RimPower { get; set; } = GlassRefraction.DefaultRimPower;
 
         /// <summary>
         /// 菲涅尔光带宽度（像素）。<b>越窄越像反光、越宽越像白描边</b>：

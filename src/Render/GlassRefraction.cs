@@ -133,9 +133,26 @@ namespace CuRmlGUI.Render
 
         /// <summary>
         /// 菲涅尔边缘的<b>环境底光</b>（0~1）：背光边保留的最弱反光比例。
-        /// 方向项（<see cref="RimFresnel"/>）为 0 的边仍保留这份底光，避免亮边在背光侧完全消失。
+        /// <b>本库默认 0 = 关</b>：高光只出现在朝向光源的那一小段（左上角），
+        /// 其余位置不显示任何高光 —— 高光一旦铺满一圈就是「白描边」而不是玻璃。
         /// </summary>
-        public const float DefaultRimAmbient = 0.25f;
+        public const float DefaultRimAmbient = 0.0f;
+
+        /// <summary>
+        /// 本库默认的<b>光源方向 X</b>（屏幕像素空间，y 向下，<b>指向光源</b>）。
+        /// 与 <see cref="DefaultRimLightY"/> 合起来是<b>左上 45°</b>（对角）—— 高光集中在
+        /// 左上角，上/左边缘只剩一点，右/底边没有。
+        /// </summary>
+        public const float DefaultRimLightX = -0.75f;
+
+        /// <summary>本库默认的<b>光源方向 Y</b>。与 <see cref="DefaultRimLightX"/> 合成左上 45°。</summary>
+        public const float DefaultRimLightY = -0.75f;
+
+        /// <summary>
+        /// 本库默认的<b>菲涅尔聚光指数</b>。取 6（而非 ReGlass 的平缓值）：
+        /// <c>pow(dot, 6)</c> 让高光死死压在正对光源的角上，其余边快速归零。
+        /// </summary>
+        public const float DefaultRimPower = 6f;
 
         /// <summary>
         /// 本库默认的<b>菲涅尔光带宽度</b>（像素）。越窄越像反光、越宽越像白描边：

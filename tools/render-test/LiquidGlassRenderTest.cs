@@ -23,8 +23,8 @@ namespace CuRmlGUI.RenderTest
     /// <item><b>色散</b>：同一边缘点用 R / G / B 三套 UV 各栅格化一次，红通道偏移最大、
     ///   蓝最小（ReGlass 的 <c>NR=0.985 / NG=1.000 / NB=1.015</c>）—— 这是边缘彩边的来源；</item>
     /// <item>离边缘超过厚度：回到同一位置（中心必须是干净的）；</item>
-    /// <item>高光边：上、下边缘都有亮边，但<b>方向性</b>——上（朝向光源，光从上方偏左来）
-    ///   明显亮于下（背光，只剩环境底光），符合真实玻璃边缘反光；且光带<b>很窄</b>
+    /// <item>高光边：<b>只在朝向光源的左上角</b>亮，背光边（底边）几乎不亮（环境底光 = 0），
+    ///   上边缘比角上弱 —— 高光不能铺满一圈，否则是白描边不是玻璃；且光带<b>很窄</b>
     ///   （4px 内衰减完），是贴着边缘的反光细线而不是一层白描边；</item>
     /// <item><b>胶囊形</b>：圆角 = min(宽,高)/2，锐角拐角处没有顶点（拐角被磨圆了）；</item>
     /// <item><b>外阴影</b>：阴影网格确实延伸到面板轮廓<b>之外</b>，且那里 alpha 非零。</item>
@@ -138,14 +138,24 @@ namespace CuRmlGUI.RenderTest
             failures += Check(syR > syG + 0.3f, $"色散(渲染)：上边缘源 y 均值 R({syR:0.0}) > G({syG:0.0})");
             failures += Check(syG >= syB - 0.3f, $"色散(渲染)：B 不反超 G（G {syG:0.0} vs B {syB:0.0}）");
 
-            // —— 6) 高光边：方向性菲涅尔 → 上（朝向光源）明显亮于下（背光，只剩环境底光），
-            //    但两侧都还有亮边（背光边不消失）——
+            // —— 6) 高光边：只在朝向光源的<b>左上角</b>亮，其余位置几乎不亮（环境底光 = 0）。
+            //    高光一旦铺满一圈就是「白描边」而不是玻璃，所以这里只要求角上有亮边、背光边不亮。
+            float rimCorner = RimAlphaAt(rim, PLeft + PRadius * 0.293f, PTop + PRadius * 0.293f);
             float rimTop = RimAlphaAt(rim, cx, PTop + 1f);
-            float rimBottom = RimAlphaAt(rim, cx, PTop + PHeight - 1f);
-            failures += Check(rimTop > 25f && rimBottom > 25f,
-                $"高光边：上({rimTop:0})/下({rimBottom:0})边缘都有亮边");
-            failures += Check(rimTop > rimBottom * 1.5f,
-                $"高光边：上比下亮（方向性，上 {rimTop:0} vs 下 {rimBottom:0}）");
+            float rimBack = RimAlphaAt(rim, cx, PTop + PHeight - 1f);
+            failures += Check(rimCorner > 100f,
+                $"高光边：左上角最亮（{rimCorner:0}）");
+            failures += Check(rimBack < 5f,
+                $"高光边：背光（底边）几乎不亮（{rimBack:0}）");
+            failures += Check(rimTop < rimCorner * 0.6f,
+                $"高光边：上边缘比左上角弱（上 {rimTop:0} vs 角 {rimCorner:0}）");
+
+            // 液态档默认厚度必须是「边缘带」（ReGlass 13.15px），不是盖到中心的透镜厚度。
+            // 否则整面都在折射带内 → 中间也是最大位移 → 看起来是放大镜而不是液态玻璃。
+            float autoThick = GlassMeshBuilder.ResolveThickness(PWidth, PHeight, 0f);
+            float defThick = GlassMeshBuilder.ResolveThickness(PWidth, PHeight, GlassRefraction.DefaultThickness);
+            failures += Check(defThick < autoThick * 0.5f,
+                $"液态档默认厚度 {defThick:0.##}px 是边缘带（自动透镜值 {autoThick:0.##}px）");
             // 光带要窄——从边缘往里 4px，高光权重应已衰减到很低：贴着边缘的反光细线，
             // 不是一层白描边。直接断言 FresnelAlpha（避免 RimAlphaAt 的 3px 取样半径
             // 把内侧更亮的顶点带进来）。ReGlass 的宽亮带在同处仍有 ~0.196。

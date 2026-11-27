@@ -46,17 +46,14 @@ namespace CuRmlGUI
    注意没有 inset 厚阴影 —— 液态玻璃的立体感来自折射，不来自阴影；
    外阴影交给 GpuGlassLayer 的阴影层（ReGlass 默认 0.208），CSS 不再重复画。 */
 .card {
-  background-color: rgba(255,255,255,0.06);
-  border-width: 1px;
-  border-color: rgba(255,255,255,0.38);
+  background-color: rgba(255,255,255,0.03);
+  border-width: 0px;
   border-radius: 999px;
   decorator: linear-gradient(160deg,
-      rgba(255,255,255,0.16) 0%,
-      rgba(255,255,255,0.04) 26%,
+      rgba(255,255,255,0.10) 0%,
+      rgba(255,255,255,0.02) 26%,
       rgba(255,255,255,0.00) 52%);
-  box-shadow:
-      inset 0 1px 0 rgba(255,255,255,0.55),
-      inset 0 -1px 0 rgba(255,255,255,0.18);
+  box-shadow: none;
 }
 
 /* 按钮：胶囊形，几乎全透明。文字加投影，保证压在任意背景上都读得清

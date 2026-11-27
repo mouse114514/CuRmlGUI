@@ -58,8 +58,8 @@ namespace CuGlassDemo
         private const int FrostedRadius = 28;
         private const int LiquidRadius = 30;
 
-        /// <summary>折射带厚度（px）。0 = ReGlass 默认 13.15px。</summary>
-        private static readonly float[] ThicknessPresets = { 0f, 20f, 40f, 80f, 160f };
+        /// <summary>折射带厚度（px）。0 = ReGlass 默认 13.15；再大就变成放大镜。</summary>
+        private static readonly float[] ThicknessPresets = { 13.15f, 30f, 60f, 120f, 200f };
 
         /// <summary>位移强度（× 屏幕高度）。ReGlass 默认 0.08。</summary>
         private static readonly float[] StrengthPresets = { 0.02f, 0.04f, 0.08f, 0.12f, 0.20f };
@@ -225,7 +225,7 @@ namespace CuGlassDemo
         private string Describe()
         {
             return "material=" + (_liquid ? "Liquid" : "Frosted")
-                 + " thickness=" + (_thickIdx == 0 ? "auto" : ThicknessPresets[_thickIdx] + "px")
+                 + " thickness=" + ThicknessPresets[_thickIdx].ToString("0.##") + "px"
                  + " strength=" + StrengthPresets[_strengthIdx].ToString("0.00")
                  + " ior=" + IndexPresets[_iorIdx].ToString("0.00")
                  + " rim=" + RimPresets[_rimIdx].ToString("0.00");
@@ -239,9 +239,8 @@ namespace CuGlassDemo
                 ? "LIQUID  - refraction, no blur"
                 : "FROSTED - gaussian blur"));
 
-            _view.SetElementText("s2", "thickness : " + (_thickIdx == 0
-                ? "auto (35% of the short side, 8-160px)"
-                : ThicknessPresets[_thickIdx].ToString("0") + " px"));
+            _view.SetElementText("s2", "thickness : " + ThicknessPresets[_thickIdx].ToString("0.##")
+                + " px" + (_thickIdx == 0 ? "  (ReGlass default)" : ""));
 
             _view.SetElementText("s3", "strength  : " + StrengthPresets[_strengthIdx].ToString("0.00")
                 + " x screen height");

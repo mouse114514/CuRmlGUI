@@ -278,7 +278,9 @@ namespace CuRmlGUI.Render
                                     float radius, float rim, float screenWidth, float screenHeight,
                                     float fresnelRange = GlassRefraction.DefaultFresnelRange,
                                     float fresnelHardness = GlassRefraction.DefaultFresnelHardness,
-                                    float lightX = -0.5f, float lightY = -1f, float rimPower = 2.5f)
+                                    float lightX = GlassRefraction.DefaultRimLightX,
+                                    float lightY = GlassRefraction.DefaultRimLightY,
+                                    float rimPower = GlassRefraction.DefaultRimPower)
         {
             mesh.Clear();
             if (rim <= 0.0001f || width <= 0f || height <= 0f || screenWidth <= 0f || screenHeight <= 0f) return;
