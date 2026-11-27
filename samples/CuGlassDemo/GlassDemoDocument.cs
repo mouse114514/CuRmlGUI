@@ -28,7 +28,7 @@ namespace CuGlassDemo
       <div id=""k3"">F10 refraction thickness</div>
       <div id=""k4"">F11 refraction strength</div>
       <div id=""k5"">F12 rim highlight</div>
-      <div id=""k6"">F7&nbsp;&nbsp;index of refraction (1.00 = none)</div>
+      <div id=""k6"">F7&nbsp;&nbsp;index of refraction (1.00 = none) · F6&nbsp;&nbsp;shape stretch</div>
     </div>
 
     <div id=""state"">

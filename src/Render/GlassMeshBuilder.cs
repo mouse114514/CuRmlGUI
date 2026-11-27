@@ -160,7 +160,8 @@ namespace CuRmlGUI.Render
                                        float strength = GlassRefraction.DefaultStrength,
                                        float lensK = 0f,
                                        GlassRefraction.GlassLensMode lensMode = GlassRefraction.GlassLensMode.Convex,
-                                       float lensExponent = GlassRefraction.DefaultLensExponent)
+                                       float lensExponent = GlassRefraction.DefaultLensExponent,
+                                       float stretchK = 0f)
         {
             mesh.Clear();
             mesh.HasDispersion = true;
@@ -174,10 +175,15 @@ namespace CuRmlGUI.Render
             float cx = left + width * 0.5f, cy = top + height * 0.5f;
             float maxDepth = Min(width, height) * 0.5f;   // 中心到最近轮廓的深度
 
+            // 环铺满整块面板（中心深度 maxDepth-1）：只铺到 thickness 的话，边缘带以外没有顶点，
+            // 中间只能从边缘线性插到 0 —— 而「按形状拉伸」需要每个位置都有顶点。
+            // 近边缘仍用 t² 加密，所以厚度带内的边缘折射不受影响。
+            float depthSpan = Max(1f, maxDepth - 1f);
+
             for (int i = 0; i < RingSteps; i++)
             {
                 float t = (float)i / (RingSteps - 1);
-                float d = thickness * (t * t);
+                float d = depthSpan * (t * t);
                 float rad = Max(0f, r - d);
 
                 for (int k = 0; k < PointsPerRing; k++)
@@ -205,6 +211,18 @@ namespace CuRmlGUI.Render
                         GlassRefraction.ReGlassDisplacement(
                             glass, nx, ny, thickness, refFactor, strength, screenWidth, screenHeight,
                             out ox, out oy);
+                    }
+
+                    // 按面板形状的各向异性拉伸（长透镜 → 长反射）：叠在边缘折射之上。
+                    // 中心是轴心（不动），离中心越远拉得越多，长轴比短轴拉得多。
+                    if (stretchK > 0f)
+                    {
+                        float sox, soy;
+                        GlassRefraction.EllipticalLensDisplacement(
+                            px, py, cx, cy, width * 0.5f, height * 0.5f, stretchK,
+                            out sox, out soy, lensExponent);
+                        ox += sox;
+                        oy += soy;
                     }
 
                     // 位移夹到对角线以内：极端参数下采样点不能跑到屏幕外太远

@@ -70,6 +70,9 @@ namespace CuGlassDemo
         /// <summary>菲涅尔高光边强度。ReGlass 默认 0.20（再高就成「白描边」而不是反光）。</summary>
         private static readonly float[] RimPresets = { 0f, 0.10f, 0.20f, 0.35f, 0.55f };
 
+        /// <summary>按形状的拉伸（长透镜 → 长反射）。默认 0.15。</summary>
+        private static readonly float[] StretchPresets = { 0f, 0.06f, 0.15f, 0.30f };
+
         private ManualLogSource _log;
         private WebGuiView _view;
         private bool _visible;
@@ -77,10 +80,11 @@ namespace CuGlassDemo
         private int _w, _h;
 
         private bool _liquid = true;
-        private int _thickIdx = 0;      // auto
-        private int _strengthIdx = 2;   // 0.08（ReGlass 默认）
+        private int _thickIdx = 1;      // 30px（比 13.15 更明显的一圈边缘弯曲）
+        private int _strengthIdx = 3;   // 0.12（比 ReGlass 0.08 强，边缘更明显）
         private int _iorIdx = 2;        // 1.40（ReGlass 默认）
         private int _rimIdx = 2;        // 0.20（ReGlass 默认）
+        private int _stretchIdx = 2;    // 0.15（按形状拉伸）
 
         public void Init(ManualLogSource log) => _log = log;
 
@@ -104,6 +108,7 @@ namespace CuGlassDemo
             if (Input.GetKeyDown(KeyCode.F11)) { _strengthIdx = Next(_strengthIdx, StrengthPresets.Length); changed = true; }
             if (Input.GetKeyDown(KeyCode.F12)) { _rimIdx = Next(_rimIdx, RimPresets.Length); changed = true; }
             if (Input.GetKeyDown(KeyCode.F7)) { _iorIdx = Next(_iorIdx, IndexPresets.Length); changed = true; }
+            if (Input.GetKeyDown(KeyCode.F6)) { _stretchIdx = Next(_stretchIdx, StretchPresets.Length); changed = true; }
 
             if (changed) ApplyParams();
 
@@ -213,6 +218,7 @@ namespace CuGlassDemo
                 g.RefractionStrength = StrengthPresets[_strengthIdx];
                 g.RefractionIndex = IndexPresets[_iorIdx];
                 g.RimIntensity = RimPresets[_rimIdx];
+                g.StretchStrength = StretchPresets[_stretchIdx];
                 g.BlurStepPixels = 1f;      // 磨砂档：1/8 分辨率上间距 1px，核最密、无重影
                 g.RefractionPixels = 8f;    // 磨砂档：边框 UV 外偏移的轻微折射
                 g.MarkSourceDirty();
@@ -249,7 +255,8 @@ namespace CuGlassDemo
                 + (IndexPresets[_iorIdx] <= 1.0001f ? "  (no refraction)" : ""));
 
             _view.SetElementText("s5", "rim       : " + RimPresets[_rimIdx].ToString("0.00")
-                + (RimPresets[_rimIdx] <= 0f ? "  (off)" : ""));
+                + (RimPresets[_rimIdx] <= 0f ? "  (off)" : "")
+                + "   stretch : " + StretchPresets[_stretchIdx].ToString("0.00"));
         }
 
         // ------------------------------------------------------------------ 文档

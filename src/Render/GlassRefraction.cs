@@ -61,6 +61,13 @@ namespace CuRmlGUI.Render
         public const float DefaultConcaveK = 0.25f;
 
         /// <summary>
+        /// <b>按形状拉伸</b>（<see cref="EllipticalLensDisplacement"/>）默认强度。
+        /// 面板中心不动、离中心越远采样点被拉得越多，且<b>长轴比短轴拉得多</b>
+        /// （长透镜的反射也长）。0.15 在 1000×500 的面板上 ≈ 中心区域 1.2× 拉伸。
+        /// </summary>
+        public const float DefaultStretchK = 0.15f;
+
+        /// <summary>
         /// 透镜<b>边缘压缩指数</b> <c>p</c>（<c>s = 1 ∓ k·dr^p</c>）。
         /// <para><c>p = 1</c> 是线性（边缘逐渐恢复到正常大小 = 小山包）；<c>p &lt; 1</c> 越小
         /// 边缘压缩越强、越集中在轮廓附近成<b>一条缝</b>（球体轮廓），中心放大 <c>1/(1−k)</c>
@@ -379,6 +386,53 @@ namespace CuRmlGUI.Render
             float dx = px - cx, dy = py - cy;
             ox = dx * m;
             oy = dy * m;
+        }
+
+        /// <summary>
+        /// <b>按面板形状的各向异性透镜拉伸</b>：真实玻璃里<b>较长的透镜反射出来的结果也较长</b>，
+        /// 所以拉伸量必须跟着形状走 —— 长轴把背景拉得更多，短轴拉得少。
+        ///
+        /// <para>模型：面板中心是透镜轴心（位移 0），沿每条边距中心归一化的位置 <c>u,v ∈ [-1,1]</c>
+        /// 放大 <c>1 − k·(1−u²)^p</c>（中心最大、轮廓归 1 → 与背景无缝）。方形面板退化成
+        /// <see cref="RadialLensDisplacement"/> 的各向同性凸透镜。</para>
+        /// </summary>
+        /// <param name="px">点 X（屏幕像素）。</param>
+        /// <param name="py">点 Y。</param>
+        /// <param name="cx">面板中心 X。</param>
+        /// <param name="cy">面板中心 Y。</param>
+        /// <param name="halfW">半宽（像素）。</param>
+        /// <param name="halfH">半高（像素）。</param>
+        /// <param name="k">拉伸强度（0~0.6；0 = 关）。</param>
+        /// <param name="lensExponent">边缘收敛指数 <c>p</c>（越小边缘拉得越狠）。</param>
+        /// <param name="ox">输出：采样点 X 偏移（像素）。</param>
+        /// <param name="oy">输出：采样点 Y 偏移（像素）。</param>
+        public static void EllipticalLensDisplacement(
+            float px, float py, float cx, float cy,
+            float halfW, float halfH, float k,
+            out float ox, out float oy,
+            float lensExponent = DefaultLensExponent)
+        {
+            ox = 0f;
+            oy = 0f;
+            if (halfW <= 1e-4f || halfH <= 1e-4f || k <= 0f) return;
+
+            // 归一化到 [-1,1]（每轴用各自的半长 → 各向异性）。
+            float ux = (px - cx) / halfW, uy = (py - cy) / halfH;
+            if (ux < -1f) ux = -1f; else if (ux > 1f) ux = 1f;
+            if (uy < -1f) uy = -1f; else if (uy > 1f) uy = 1f;
+
+            float tx = (float)Math.Pow(Math.Max(0f, 1f - ux * ux), lensExponent);
+            float ty = (float)Math.Pow(Math.Max(0f, 1f - uy * uy), lensExponent);
+
+            // 形状各向异性：长边多拉 (1+(ratio-1)/2)、短边少拉 (1-(ratio-1)/2)。
+            // 方形（ratio=1）时两边相等 → 退化成各向同性凸透镜。
+            float ratio = (float)Math.Max(halfW, halfH) / (float)Math.Min(halfW, halfH);
+            float sx = 1f - k * tx * (1f + 0.5f * (ratio - 1f));
+            float sy = 1f - k * ty * (1f - 0.5f * (ratio - 1f));
+
+            float dx = px - cx, dy = py - cy;
+            ox = dx * (sx - 1f);
+            oy = dy * (sy - 1f);
         }
 
         // ------------------------------------------------------------------ ReGlass 对齐

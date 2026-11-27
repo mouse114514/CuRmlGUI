@@ -56,13 +56,13 @@ namespace CuRmlGUI.Render
 
             // 液态档位的形状签名（任一变化都要重建网格）
             public GlassMode Mode;
-            public float Thickness, Index, Strength, Rim, Disp, Shadow, LensK, LensExponent;
+            public float Thickness, Index, Strength, Rim, Disp, Shadow, LensK, LensExponent, Stretch;
             public GlassRefraction.GlassLensMode LensMode;
 
             public bool Matches(Rect r, int sw, int sh, int radius, float refraction,
                                 GlassMode mode, float thickness, float index, float strength,
                                 float rim, float disp, float shadow, float lensK,
-                                GlassRefraction.GlassLensMode lensMode, float lensExponent)
+                                GlassRefraction.GlassLensMode lensMode, float lensExponent, float stretch)
                 => Built
                    && Rect == r
                    && ScreenW == sw && ScreenH == sh
@@ -76,7 +76,8 @@ namespace CuRmlGUI.Render
                    && FloatsEqual(Shadow, shadow)
                    && FloatsEqual(LensK, lensK)
                    && LensMode == lensMode
-                   && FloatsEqual(LensExponent, lensExponent);
+                   && FloatsEqual(LensExponent, lensExponent)
+                  && FloatsEqual(Stretch, stretch);
 
             private bool RadiiEqual(int radius, float refraction)
                 => Radius == radius && Mathf.Abs(Refraction - refraction) < 0.01f;
@@ -173,7 +174,7 @@ namespace CuRmlGUI.Render
         /// 「<b>边缘放大、中心正常</b>」（放大镜反了），透镜应该<b>中心成像</b>。
         /// 凸 / 凹由 <see cref="LensMode"/> 决定。</para>
         /// </summary>
-        public float LensStrength { get; set; } = GlassRefraction.DefaultConvexK;
+        public float LensStrength { get; set; } = 0f;
 
         /// <summary>液态档的<b>透镜模式</b>：凸透镜（中心放大，默认）或凹透镜（中心缩小）。
         /// 仅当 <see cref="LensStrength"/> &gt; 0 时生效，否则走 ReGlass 边缘折射。</summary>
@@ -187,6 +188,14 @@ namespace CuRmlGUI.Render
         /// <c>p→1</c> 越接近「边缘逐渐恢复的小山包」。</para>
         /// </summary>
         public float LensExponent { get; set; } = GlassRefraction.DefaultLensExponent;
+
+        /// <summary>
+        /// <b>按面板形状的各向异性拉伸</b>（<see cref="GlassRefraction.EllipticalLensDisplacement"/>）：
+        /// 面板中心是透镜轴心（不动），离中心越远采样点被拉得越多，<b>长轴比短轴拉得多</b>——
+        /// 真实的长透镜反射出来的结果也较长，所以中间不能是平的，要跟着形状走。
+        /// 0 = 关（中间完全平，只有边缘折射）。
+        /// </summary>
+        public float StretchStrength { get; set; } = GlassRefraction.DefaultStretchK;
 
         /// <summary>
         /// 液态档的菲涅尔高光边强度（ReGlass <c>defaultRefFresnelFactor / 100</c> = 0.20）。
@@ -583,9 +592,10 @@ namespace CuRmlGUI.Render
                 float lensK = liquid ? Mathf.Max(0f, LensStrength) : 0f;
                 GlassRefraction.GlassLensMode lensMode = liquid ? LensMode : GlassRefraction.GlassLensMode.Convex;
                 float lensExp = liquid ? Mathf.Max(0.001f, LensExponent) : GlassRefraction.DefaultLensExponent;
+                float stretch = liquid ? Mathf.Max(0f, StretchStrength) : 0f;
 
                 if (p.Matches(rect, sw, sh, radius, refraction, Mode, thickness, index, strength,
-                              rim, disp, shadow, lensK, lensMode, lensExp))
+                              rim, disp, shadow, lensK, lensMode, lensExp, stretch))
                     continue;
 
                 if (liquid)
@@ -596,7 +606,8 @@ namespace CuRmlGUI.Render
                     GlassMeshBuilder.BuildLiquid(_scratch, rect.x, rect.y, rect.width, rect.height,
                         radius, thickness, index, sw, sh,
                         dispersion: disp, fresnelFactor: rim, strength: strength,
-                        lensK: lensK, lensMode: lensMode, lensExponent: lensExp);
+                        lensK: lensK, lensMode: lensMode, lensExponent: lensExp,
+                        stretchK: stretch);
 
                     // 折射网格：三通道各按自己的色散 UV 采样（中性 / R / B）。
                     // 色散 shader（Unity 预编译 bundle）在 Draw 里把 R/G/B 分开采样 → 边缘彩边；
@@ -638,6 +649,7 @@ namespace CuRmlGUI.Render
                 p.LensK = lensK;
                 p.LensMode = lensMode;
                 p.LensExponent = lensExp;
+                p.Stretch = stretch;
                 p.Built = true;
             }
         }
