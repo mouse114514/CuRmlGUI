@@ -292,6 +292,31 @@ view.LoadDocument(rml, LiquidGlassTheme.Css + myCss);
 Do not concatenate the two presets — the last one wins for every shared selector and you
 would get a mix of both materials.
 
+#### 7.5.1 Initial setup vs. runtime switching
+
+`EnableGpuGlass` **replaces** the layer (it disposes the previous one first), so treat it as a
+setup-time call. The same holds for the one-shot helpers `LiquidGlassTheme.Apply` /
+`FrostedGlassTheme.Apply` — they bundle `LoadDocument` + `EnableGpuGlass`, and calling them
+again rebuilds the layer from scratch.
+
+After setup, switching material is two independent, cheap operations. Neither rebuilds anything,
+and both take effect from the next `view.Update()`:
+
+```csharp
+// 1) swap the CSS preset — same RML document, your own CSS still appended after the preset
+view.LoadDocument(rml, (liquid ? LiquidGlassTheme.Css : FrostedGlassTheme.Css) + myCss);
+
+// 2) swap the glass material — the layer keeps its element list and every parameter
+view.GpuGlass.Mode = liquid ? GlassMode.Liquid : GlassMode.Frosted;
+```
+
+No `DisableGpuGlass` / `EnableGpuGlass` round trip is needed. The two steps are independent:
+you can keep the frosted CSS with a liquid glass layer, or vice versa, if that is what you want
+(the CSS only paints the panel surface; refraction/blur lives entirely in the glass layer).
+
+Per-frame contract is unchanged: `view.Update()` (which drives the glass layer internally)
+followed by `view.PresentOnGui()`.
+
 `FrostedGlassTheme.Css` (the original preset):
 
 | Selector | Look |

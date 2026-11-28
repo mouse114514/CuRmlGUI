@@ -1,6 +1,7 @@
 using System;
 using BepInEx;
 using BepInEx.Logging;
+using UnityEngine;
 
 namespace CuRmlGUI
 {
@@ -9,6 +10,11 @@ namespace CuRmlGUI
     /// 基于重编译的 RmlUi 原生运行时 + SkiaSharp 合成 + Unity 纹理桥接。
     ///
     /// 本插件是「库模组」：只负责初始化原生运行时，供其他模组通过 <see cref="WebGuiView"/> 使用。
+    ///
+    /// <para><b>日志约定。</b>库内代码（<see cref="WebGuiView"/> / <see cref="Render.GpuGlassLayer"/> 等）
+    /// 统一用 <c>Debug.Log*("[CuRmlGUI] …")</c> 打诊断，前缀是契约的一部分 —— 本插件在 <c>Awake</c>
+    /// 里把带该前缀的 Unity 日志转发到 BepInEx <see cref="Logger"/>，否则 BepInEx 5 不捕获
+    /// Unity 日志，下游作者在 <c>LogOutput.log</c> 里什么都看不到。新增库内诊断请保持该前缀。</para>
     /// </summary>
     [BepInPlugin(Guid, Name, Version)]
     public sealed class CuRmlGuiPlugin : BaseUnityPlugin
@@ -19,10 +25,18 @@ namespace CuRmlGUI
 
         internal static new ManualLogSource Logger;
 
+        private bool _forwarding;
+
         private void Awake()
         {
             Logger = base.Logger;
             Logger.LogInfo($"{Name} v{Version} loaded. (library mod)");
+
+            // 库的诊断全部走 UnityEngine.Debug.*（WebGuiView / GpuGlassLayer 等），
+            // 而 BepInEx 5 <b>不捕获 Unity 日志</b>（LogOutput.log 里 Unity 标记行数为 0）——
+            // 下游作者排查「玻璃为什么没生效」时会看不到任何日志。这里把本库自己的
+            // 日志（统一前缀 [CuRmlGUI]）转发进 BepInEx Logger，一处接管全部调用点。
+            Application.logMessageReceived += OnUnityLog;
 
             try
             {
@@ -32,6 +46,35 @@ namespace CuRmlGUI
             catch (Exception e)
             {
                 Logger.LogError("Failed to load native runtime: " + e);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            Application.logMessageReceived -= OnUnityLog;
+        }
+
+        private void OnUnityLog(string condition, string stackTrace, LogType type)
+        {
+            // _forwarding 防递归：BepInEx 的 ConsoleLogSource 会把日志回灌到 Unity 控制台。
+            if (_forwarding) return;
+            if (string.IsNullOrEmpty(condition) ||
+                condition.IndexOf("[CuRmlGUI]", StringComparison.Ordinal) < 0) return;
+
+            _forwarding = true;
+            try
+            {
+                switch (type)
+                {
+                    case LogType.Error:
+                    case LogType.Exception: Logger.LogError(condition); break;
+                    case LogType.Warning: Logger.LogWarning(condition); break;
+                    default: Logger.LogInfo(condition); break;
+                }
+            }
+            finally
+            {
+                _forwarding = false;
             }
         }
 

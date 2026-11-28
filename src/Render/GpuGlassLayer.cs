@@ -502,9 +502,6 @@ namespace CuRmlGUI.Render
         private readonly Dictionary<string, float> _animScales = new Dictionary<string, float>();
         private readonly Dictionary<string, Vector2> _animTranslates = new Dictionary<string, Vector2>();
 
-        /// <summary>诊断节流：玻璃 rect 明显偏大时的最近日志时间。</summary>
-        private float _lastBigLog = -10f;
-
         public void UpdateLayout(IGlassRectSource source, float scaleX, float scaleY)
         {
             if (!Visible || source == null || !IsAvailable) return;
@@ -526,19 +523,6 @@ namespace CuRmlGUI.Render
                 }
 
                 var rect = new Rect(r.x * scaleX, r.y * scaleY, r.width * scaleX, r.height * scaleY);
-
-                // 诊断（节流）：玻璃 rect 明显偏大时打印一次，便于确认相机移动时玻璃盒是否失控。
-                if (rect.width > 400f || rect.height > 400f)
-                {
-                    float now = Time.unscaledTime;
-                    if (now - _lastBigLog > 1f)
-                    {
-                        _lastBigLog = now;
-                        Debug.Log("[CuRmlGUI] glass bigrect id=" + p.Id + " box=(" + r.x + "," + r.y + "," + r.width + "," + r.height
-                            + ") rect=(" + rect.x + "," + rect.y + "," + rect.width + "," + rect.height
-                            + ") scale=(" + scaleX + "," + scaleY + ") view=(" + sw + "x" + sh + ")");
-                    }
-                }
 
                 // 防御消费端误读「垃圾巨盒」：wg_get_element_box 忠实返回写入值（不裁剪到视口），
                 // 若消费端把超屏原生矩形写进 DOM，元素盒变巨 → 玻璃（折射网格 + CSS 背景/阴影）

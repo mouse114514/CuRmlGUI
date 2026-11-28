@@ -16,8 +16,8 @@ namespace CuRmlGUI
         /// <c>view.EnableGpuGlass(glassIds, GlassMode.Liquid)</c> —— 把「换风格」压成一个调用，
         /// 调用方不用再记「先启用再载入」的顺序。
         ///
-        /// <para>返回的层已按本库默认参数配置（胶囊圆角 / 折射带厚度 13.15px / 折射率 1.5 /
-        /// 色散 7.0 / 菲涅尔 0（关）/ 外阴影 0.35 / <b>无透镜</b>（<c>LensStrength=0</c>，
+        /// <para>返回的层已按本库默认参数配置（28px 圆角矩形面板、非胶囊 / 折射带厚度 13.15px /
+        /// 折射率 1.5 / 色散 7.0 / 菲涅尔 0（关）/ 外阴影 0.35 / <b>无透镜</b>（<c>LensStrength=0</c>，
         /// 走 ReGlass 边缘折射 + 按形状拉伸 0.15））；要调再改
         /// <c>glass.Refraction*</c> / <c>glass.StretchStrength</c> / <c>glass.LensStrength</c> 等。
         /// 运行期切回磨砂：
