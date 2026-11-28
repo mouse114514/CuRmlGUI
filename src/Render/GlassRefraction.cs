@@ -275,6 +275,10 @@ namespace CuRmlGUI.Render
         /// <para>模型：面板中心是透镜轴心（位移 0），沿每条边距中心归一化的位置 <c>u,v ∈ [-1,1]</c>
         /// 放大 <c>1 − k·(1−u²)^p</c>（中心最大、轮廓归 1 → 与背景无缝）。方形面板退化成
         /// <see cref="RadialLensDisplacement"/> 的各向同性凸透镜。</para>
+        ///
+        /// <para>极端长宽比（如 4:1 的横幅）下短轴权重会被夹到 <c>0.05</c> 下限：
+        /// 短轴几乎不拉、长轴照拉 —— 两轴<b>方向始终一致（都朝内压缩）</b>，
+        /// 不会出现短轴反向膨胀的非透镜畸变。</para>
         /// </summary>
         /// <param name="px">点 X（屏幕像素）。</param>
         /// <param name="py">点 Y。</param>
@@ -305,10 +309,26 @@ namespace CuRmlGUI.Render
             float ty = (float)Math.Pow(Math.Max(0f, 1f - uy * uy), lensExponent);
 
             // 形状各向异性：长边多拉 (1+(ratio-1)/2)、短边少拉 (1-(ratio-1)/2)。
-            // 方形（ratio=1）时两边相等 → 退化成各向同性凸透镜。
-            float ratio = (float)Math.Max(halfW, halfH) / (float)Math.Min(halfW, halfH);
-            float sx = 1f - k * tx * (1f + 0.5f * (ratio - 1f));
-            float sy = 1f - k * ty * (1f - 0.5f * (ratio - 1f));
+            // 方形（ratio=1）时两边权重相等 → 退化成各向同性凸透镜。
+            //
+            // 两处必须小心：
+            //   1) 长轴是**实际较长的半轴**，不能永远当 X —— 竖长面板（halfH>halfW）
+            //      若仍把大权重给 X，短轴（Y）反而被多拉，观感是竖的透镜把背景压扁。
+            //   2) 短轴权重 1-(ratio-1)/2 在 ratio>3 时会变负 → s = 1 - k·t·(负) > 1，
+            //      短轴位移反向（采样点被向外推、膨胀而不是压缩），横竖方向不一致的畸变。
+            //      故短轴下限 0.05（ratio 再大也只是「短轴几乎不拉」，不会反转）。
+            // 另外两轴权重都上限 0.99/k：保证 k·w < 1 → s > 0，位移恒朝内不反转。
+            float ratio = Math.Max(halfW, halfH) / Math.Min(halfW, halfH);
+            float longWeight = 1f + 0.5f * (ratio - 1f);
+            float shortWeight = Math.Max(0.05f, 1f - 0.5f * (ratio - 1f));
+            float cap = 0.99f / k;
+            longWeight = Math.Min(cap, longWeight);
+            shortWeight = Math.Min(cap, shortWeight);
+
+            float wx = halfW >= halfH ? longWeight : shortWeight;
+            float wy = halfW >= halfH ? shortWeight : longWeight;
+            float sx = 1f - k * tx * wx;
+            float sy = 1f - k * ty * wy;
 
             float dx = px - cx, dy = py - cy;
             ox = dx * (sx - 1f);

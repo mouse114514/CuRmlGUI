@@ -39,7 +39,6 @@ namespace CuRmlGUI.RenderTest
                 GlassMeshBuilder.BuildLiquid(mesh, 0f, top, width, height, radius,
                     thickness, index, W, H,
                     dispersion: GlassRefraction.DefaultDispersion,
-                    fresnelFactor: 0f,
                     strength: strength,
                     lensK: lensK, lensMode: GlassRefraction.GlassLensMode.Convex,
                     lensExponent: lensExp);
@@ -80,7 +79,7 @@ namespace CuRmlGUI.RenderTest
                 var mesh = new GlassMesh();
                 float thickness = GlassMeshBuilder.ResolveThickness(width, height, 0f);
                 GlassMeshBuilder.BuildLiquid(mesh, 0f, 898f, width, height, radius, thickness, index, W, H,
-                    dispersion: GlassRefraction.DefaultDispersion, fresnelFactor: 0f, strength: strength,
+                    dispersion: GlassRefraction.DefaultDispersion, strength: strength,
                     lensK: lensK, lensMode: GlassRefraction.GlassLensMode.Convex, lensExponent: lensExp);
                 var rim = new GlassMesh();
                 GlassMeshBuilder.BuildRim(rim, 0f, 898f, width, height, radius, 0f, W, H);

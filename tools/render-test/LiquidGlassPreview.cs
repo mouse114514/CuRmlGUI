@@ -64,7 +64,7 @@ namespace CuRmlGUI.RenderTest
             //    混合做不到通道掩码，三趟会互相覆盖成纯蓝；所以这里也只画中性通道。
             var mesh = new GlassMesh();
             GlassMeshBuilder.BuildLiquid(mesh, PLeft, PTop, PWidth, PHeight, PRadius,
-                thickness, index, W, H, dispersion: disp, fresnelFactor: rim, strength: strength);
+                thickness, index, W, H, dispersion: disp, strength: strength);
             Rasterize(mesh, mesh.Uvs, scene, Pass.Full, composite);
 
             // 3) 菲涅尔亮边（白色叠光，方向无关）。
@@ -118,7 +118,7 @@ namespace CuRmlGUI.RenderTest
                     var mesh = new GlassMesh();
                     GlassMeshBuilder.BuildLiquid(mesh, left, top, width, height, radius,
                         thickness, index, W, H, dispersion: disp,
-                        fresnelFactor: rim, strength: strength);
+                        strength: strength);
                     Rasterize(mesh, mesh.Uvs, scene, Pass.Full, composite);
 
                     SavePng(composite, "lg-vol-s" + (int)Math.Round(strength * 100f)
@@ -146,7 +146,7 @@ namespace CuRmlGUI.RenderTest
                     var mesh = new GlassMesh();
                     GlassMeshBuilder.BuildLiquid(mesh, left, top, width, height, radius,
                         thickness, sIdx, W, H, dispersion: disp,
-                        fresnelFactor: rim, strength: sStr);
+                        strength: sStr);
                     Rasterize(mesh, mesh.Uvs, scene, Pass.Full, composite);
 
                     SavePng(composite, "lg-sh-f" + (int)Math.Round(factor * 1000f)
@@ -190,7 +190,7 @@ namespace CuRmlGUI.RenderTest
         {
             var mesh = new GlassMesh();
             GlassMeshBuilder.BuildLiquid(mesh, left, top, width, height, radius,
-                thickness, index, W, H, dispersion: disp, fresnelFactor: 0f, strength: strength);
+                thickness, index, W, H, dispersion: disp, strength: strength);
 
             byte[] inward = (byte[])scene.Clone();
             Rasterize(mesh, mesh.Uvs, scene, Pass.Full, inward);
@@ -245,7 +245,7 @@ namespace CuRmlGUI.RenderTest
                     GlassMeshBuilder.BuildLiquid(mesh, left, top, width, height, radius,
                         0f, GlassRefraction.DefaultIndex, W, H,
                         dispersion: GlassRefraction.DefaultDispersion,
-                        fresnelFactor: 0f, strength: GlassRefraction.DefaultStrength,
+                        strength: GlassRefraction.DefaultStrength,
                         lensK: k, lensMode: GlassRefraction.GlassLensMode.Convex, lensExponent: p);
 
                     var lensUvs = SphereUvs(mesh, left, top, width, height, k,
@@ -264,7 +264,7 @@ namespace CuRmlGUI.RenderTest
                 GlassMeshBuilder.BuildLiquid(mesh, left, top, width, height, radius,
                     0f, GlassRefraction.DefaultIndex, W, H,
                     dispersion: GlassRefraction.DefaultDispersion,
-                    fresnelFactor: 0f, strength: GlassRefraction.DefaultStrength,
+                    strength: GlassRefraction.DefaultStrength,
                     lensK: GlassRefraction.DefaultConcaveK,
                     lensMode: GlassRefraction.GlassLensMode.Concave, lensExponent: 0.25f);
                 var lensUvs = SphereUvs(mesh, left, top, width, height,

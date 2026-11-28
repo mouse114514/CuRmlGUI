@@ -586,8 +586,9 @@ select selectbox option:hover {
         /// <para>每帧由 <see cref="Update"/> 自动对齐并合成；呈现请改用 <see cref="PresentOnGui"/>。
         /// 一个屏幕建议只让一个视图启用（每个实例占用数张全屏 RT）。</para>
         ///
-        /// <para>元素矩形由 RmlUi 以像素返回，无需额外缩放；视图像素与屏幕像素的差异
-        /// （视图尺寸不等于屏幕时）由库在每帧自动换算。</para>
+        /// <para>元素矩形由 RmlUi 以<b>逻辑像素（dp）</b>返回；库每帧自动换算到屏幕像素
+        /// （<c>dp × dpiScale × Screen.width/Width</c>，含视图拉伸），
+        /// 所以玻璃网格与屏幕上的 CSS 矩形始终重合 —— 视图尺寸不必等于屏幕尺寸。</para>
         /// </summary>
         /// <param name="elementIds">需要玻璃背景的元素 id（通常就是卡片）。</param>
         /// <param name="mode">材质档位（磨砂 / 液态）。</param>
@@ -617,11 +618,17 @@ select selectbox option:hover {
             if (_glass == null) return;
             try
             {
-                // RmlUi 的元素盒已经是像素；只有当视图尺寸不等于屏幕尺寸时才需要换算。
-                // 元素盒是 dp（RmlUi 布局单位），磨砂网格要的是屏幕像素：px = dp * dpiScale。
-                // 用 Screen.width / Width 只在 dpi=1 时才对，否则磨砂圆会比 CSS 圆小一圈（看起来错位）。
-                float sx = _dpiScale > 0f ? _dpiScale : 1f;
-                float sy = sx;
+                // 元素盒是 RmlUi 的<b>逻辑像素（dp）</b>，画到屏幕上要两步换算：
+                //   1) dp → 视图像素：× dpiScale；
+                //   2) 视图像素 → 屏幕像素：× Screen.width / Width —— PresentOnGui 把
+                //      compositor.Width × Height 的视图纹理 StretchToFill 到全屏，
+                //      所以视图 1px 在屏幕上占 Screen.width/Width。
+                // 旧写法只用 dpiScale：视图尺寸 ≠ 屏幕时（如 WebGuiView(1280,720,1) 跑在
+                // 1920×1080 上）玻璃按 1× 定位，而 UI 纹理被拉伸 1.5× → 玻璃与 CSS 面板错位。
+                float sx = Width > 0f ? (float)Screen.width / Width : 1f;
+                float sy = Height > 0f ? (float)Screen.height / Height : 1f;
+                sx *= DpiScale;
+                sy *= DpiScale;
                 _glass.UpdateLayout(this, sx, sy);
                 _glass.Blur();
             }

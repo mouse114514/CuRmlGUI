@@ -607,7 +607,7 @@ namespace CuRmlGUI.Render
                     // lensK > 0 时改用径向透镜（凸/凹，中心成像、边缘无缝）。
                     GlassMeshBuilder.BuildLiquid(_scratch, rect.x, rect.y, rect.width, rect.height,
                         radius, thickness, index, sw, sh,
-                        dispersion: disp, fresnelFactor: rim, strength: strength,
+                        dispersion: disp, strength: strength,
                         lensK: lensK, lensMode: lensMode, lensExponent: lensExp,
                         stretchK: stretch);
 

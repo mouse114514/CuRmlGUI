@@ -101,6 +101,30 @@ namespace CuRmlGUI.RenderTest
                 GlassRefraction.DefaultShadowFactor);
             failures += Check(shadowDeep < shadowEdge * 0.01f, "阴影：100px 外几乎消失（指数衰减）");
 
+            // —— R8) 按形状拉伸：4:1 长面板两轴都朝内压缩（短轴不能反转成膨胀）——
+            // 回归守卫：短轴权重 1-(ratio-1)/2 在 ratio>3 时为负，会让短轴采样点被向外推。
+            const float k8 = GlassRefraction.DefaultStretchK;
+            const float hw = 200f, hh = 50f;   // 4:1 宽面板
+            GlassRefraction.EllipticalLensDisplacement(0f, -hh * 0.5f, 0f, 0f, hw, hh, k8, out _, out float sy8);
+            failures += Check(sy8 > 0f, "形状拉伸(4:1)：短轴采样点朝内（无膨胀反转）");
+            GlassRefraction.EllipticalLensDisplacement(hw * 0.5f, 0f, 0f, 0f, hw, hh, k8, out float lx8, out _);
+            failures += Check(lx8 < 0f, "形状拉伸(4:1)：长轴采样点朝内");
+
+            // —— R9) 长轴按实际半长判定（竖长面板时 Y 才是长轴，不能永远当 X）——
+            GlassRefraction.EllipticalLensDisplacement(-25f, -100f, 0f, 0f, 50f, 200f, k8,
+                out float vOx, out float vOy);
+            failures += Check(Math.Abs(vOy) > Math.Abs(vOx) * 2f,
+                "形状拉伸(1:4 竖长)：长轴是 Y（|oy| 明显大于 |ox|）");
+            GlassRefraction.EllipticalLensDisplacement(-100f, -25f, 0f, 0f, hw, hh, k8,
+                out float hOx, out float hOy);
+            failures += Check(Math.Abs(hOx) > Math.Abs(hOy) * 2f,
+                "形状拉伸(4:1 宽)：长轴是 X（|ox| 明显大于 |oy|）");
+
+            // —— R10) 方形面板退化成各向同性（两轴权重相等）——
+            GlassRefraction.EllipticalLensDisplacement(100f, 50f, 0f, 0f, 200f, 200f, k8, out float sOx, out _);
+            GlassRefraction.EllipticalLensDisplacement(50f, 100f, 0f, 0f, 200f, 200f, k8, out _, out float sOy);
+            failures += Check(Math.Abs(sOx - sOy) < 1e-4f, "形状拉伸(1:1)：方形面板 X/Y 对称（各向同性退化）");
+
             Console.WriteLine(failures == 0 ? "  ALL REFRACTION CHECKS PASSED" : $"  {failures} REFRACTION CHECK(S) FAILED");
             return failures;
         }

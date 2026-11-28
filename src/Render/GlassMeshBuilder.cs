@@ -141,22 +141,17 @@ namespace CuRmlGUI.Render
         ///
         /// <param name="mesh">输出（会被清空）。</param>
         /// <param name="dispersion">色散强度（ReGlass 默认 7.0；0 = 关，此时三通道同坐标）。</param>
-        /// <param name="fresnelRange">菲涅尔范围（像素）。</param>
-        /// <param name="fresnelHardness">菲涅尔硬度。</param>
-        /// <param name="fresnelFactor">菲涅尔强度（ReGlass 默认 0.20）—— 边缘那圈白线的亮度。</param>
-        /// <param name="glareRange">眩光范围（像素）。</param>
-        /// <param name="glareHardness">眩光硬度。</param>
         /// <param name="strength">ReGlass 的 0.08 常数（位移 ≈ 0.08 × 屏幕高）。</param>
+        ///
+        /// <para><b>本方法只算位移场</b>（折射 + 色散 + 按形状拉伸）。菲涅尔亮边 / 眩光 /
+        /// 外阴影是<b>另一套网格</b>，由 <see cref="BuildRim"/> 单独构建 —— 之前签名里留了
+        /// <c>fresnelRange/fresnelHardness/fresnelFactor/glareRange/glareHardness</c> 五个「决定边缘
+        /// 白线亮度」的参数，函数体从不引用，纯属误导，已删。</para>
         /// </summary>
         public static void BuildLiquid(GlassMesh mesh, float left, float top, float width, float height,
                                        float radius, float thickness, float refFactor,
                                        float screenWidth, float screenHeight,
                                        float dispersion = GlassRefraction.DefaultDispersion,
-                                       float fresnelRange = GlassRefraction.DefaultFresnelRange,
-                                       float fresnelHardness = GlassRefraction.DefaultFresnelHardness,
-                                       float fresnelFactor = GlassRefraction.DefaultFresnelFactor,
-                                       float glareRange = GlassRefraction.DefaultGlareRange,
-                                       float glareHardness = GlassRefraction.DefaultGlareHardness,
                                        float strength = GlassRefraction.DefaultStrength,
                                        float lensK = 0f,
                                        GlassRefraction.GlassLensMode lensMode = GlassRefraction.GlassLensMode.Convex,
