@@ -23,6 +23,11 @@ third_party/
 tools/font-probe/out/
 tools/render-test/*.png
 
+# ---- mem-watch: generated fixtures (make_fixture.py 每次重生成) ----
+tools/mem-watch/fixtures/
+tools/mem-watch/*.csv
+tools/mem-watch/*.txt
+
 # ---- Deployed / packaged artifacts ----
 *.zip
 publish/
@@ -30,6 +35,10 @@ publish/
 # ---- OS ----
 Thumbs.db
 .DS_Store
+
+# ---- Python ----
+__pycache__/
+*.pyc
 
 native/build_log.txt
 

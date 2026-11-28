@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- CuMemProbe：发布前的**运行时内存/性能健康采集器**。
+       独立于被测代码 —— 不引用 CuRmlGUI、不读它的内部状态，只从进程与
+       Unity 资源数据库外部观测（WorkingSet / GC / 资源对象计数）。
+       玻璃层实例数用反射拿到（Type.GetType，无编译期依赖）：CuRmlGUI 没装时为 0。
+
+       门控：插件目录下存在 memwatch.armed 才采样，否则每 60 帧只做一次 File.Exists，
+       零开销、不在正常游玩时落任何文件。 -->
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <AssemblyName>CuMemProbe</AssemblyName>
+    <RootNamespace>CuMemProbe</RootNamespace>
+    <LangVersion>11</LangVersion>
+    <Nullable>disable</Nullable>
+    <Version>0.1.0</Version>
+    <DebugType>portable</DebugType>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="BepInEx">
+      <HintPath>E:\work\Cu-SaveManager-main\references\BepInEx.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine">
+      <HintPath>E:\work\Cu-SaveManager-main\references\UnityEngine.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>E:\work\Cu-SaveManager-main\references\UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>
