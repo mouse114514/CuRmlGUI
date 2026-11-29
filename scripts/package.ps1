@@ -44,15 +44,20 @@ $fontsDst = Join-Path $stage "assets\fonts"
 New-Item -ItemType Directory -Force -Path $fontsDst | Out-Null
 Copy-Item (Join-Path $fontsSrc "*") $fontsDst -Force
 
-# Docs
-foreach ($doc in @("README.md", "LICENSE")) {
-    $dp = Join-Path $root $doc
-    if (Test-Path $dp) { Copy-Item $dp (Join-Path $stage $doc) -Force }
+# 液态玻璃色散 shader（Unity 编辑器预编译 AssetBundle，运行时 Shader.CreateShader 不可用；
+# 与 deploy.ps1 保持同一来源，否则发行包缺它 → 消费端 LiquidGlass 色散不生效）。
+$shaderSrc = Join-Path $root "native\out\shaders\curaglglass"
+if (Test-Path $shaderSrc) {
+    $shaderDst = Join-Path $stage "assets\shaders"
+    New-Item -ItemType Directory -Force -Path $shaderDst | Out-Null
+    Copy-Item $shaderSrc (Join-Path $shaderDst "curaglglass") -Force
 }
 
-# 消费端示例（CuUiSkin）—— 存在才带，避免发布包缺 demo。
-$skin = Join-Path $root "samples\CuUiSkin\bin\$Config\CuUiSkin.dll"
-if (Test-Path $skin) { Copy-Item $skin (Join-Path $stage "CuUiSkin.dll") -Force }
+# LICENSE：MIT 归属要求保留，且体积可忽略，随包带上。
+# 说明：README / 消费端示例（CuUiSkin）刻意**不带** —— 发行包只放运行时文件，
+# 库模组的用法说明在仓库里，不重复塞进 zip（AGENTS.md：发行包只放 DLL，不需要 README）。
+$license = Join-Path $root "LICENSE"
+if (Test-Path $license) { Copy-Item $license (Join-Path $stage "LICENSE") -Force }
 
 # Zip
 $zip = Join-Path $root "$OutDir\CuRmlGUI-$ver.zip"
