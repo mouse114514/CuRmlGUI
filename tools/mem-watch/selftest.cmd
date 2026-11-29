@@ -8,11 +8,15 @@ rem  Checks:
 rem    1) sampler CuMemProbe compiles
 rem    2) CSV column contract: sampler header <-> row format <-> analyzer HEADER
 rem    3) analyzer verdicts: healthy->0 / watch->1 / leak->2 / header drift->3
+rem    4) batch-file lint: the .cmd drivers stay ASCII-only and free of the
+rem       quoting sequences that broke them twice (needs node; skipped if absent)
 rem
 rem  This validates the tool itself; the real capture is run_mem_check.cmd.
 rem  Exit code 0 = all good, otherwise do NOT use this tool as a release gate.
 rem
-rem  NOTE: this file MUST stay ASCII-only (see run_mem_check.cmd for why).
+rem  Batch pitfalls must never regress (see run_mem_check.cmd header):
+rem  ASCII-only; no "%VAR%\" sequences; no parens inside echo text;
+rem  label guards instead of parenthesized blocks when paths are involved.
 rem =====================================================================
 
 set "ROOT=%~dp0..\.."
@@ -20,48 +24,66 @@ set "PROBE=%ROOT%\samples\CuMemProbe\CuMemProbe.csproj"
 set "CONTRACT=%ROOT%\tools\mem-watch\CsvContractTest\CsvContractTest.csproj"
 set "PY="
 for %%i in (python python3 py) do if not defined PY (where %%i >nul 2>&1 && set "PY=%%i")
+set "NODE="
+for %%i in (node nodejs) do if not defined NODE (where %%i >nul 2>&1 && set "NODE=%%i")
 
 echo ============================================================
 echo  CuMemProbe toolchain self-test
 echo  python   : %PY%
+echo  node     : %NODE%
 echo ============================================================
 echo.
 
-if not defined PY (
-    echo !! python not found; cannot self-test the analyzer.
-    exit /b 3
-)
+if defined PY goto :have_py
+echo !! python not found; cannot self-test the analyzer.
+exit /b 3
 
-echo [1/3] building sampler CuMemProbe...
+:have_py
+
+echo [1/4] building sampler CuMemProbe...
 dotnet build "%PROBE%" -c Debug --nologo -v q >nul 2>&1
-if errorlevel 1 (
-    echo !! CuMemProbe build failed:
-    dotnet build "%PROBE%" -c Debug --nologo -v q
-    goto :fail
-)
+if not errorlevel 1 goto :probe_built
+echo !! CuMemProbe build failed:
+dotnet build "%PROBE%" -c Debug --nologo -v q
+goto :fail
+:probe_built
 echo        OK
 
-echo [2/3] CSV column contract check...
+echo [2/4] CSV column contract check...
 dotnet build "%CONTRACT%" -c Debug --nologo -v q >nul 2>&1
-if errorlevel 1 (
-    echo !! CsvContractTest build failed:
-    dotnet build "%CONTRACT%" -c Debug --nologo -v q
-    goto :fail
-)
-set "CT=%ROOT%\tools\mem-watch\CsvContractTest\bin\Debug\CsvContractTest\CsvContractTest.exe"
-if not exist "%CT%" (
-    for /f "delims=" %%f in ('dir /s /b "%ROOT%\tools\mem-watch\CsvContractTest\bin\CsvContractTest.exe" 2^>nul') do set "CT=%%f"
-)
-if not exist "%CT%" (
-    echo !! CsvContractTest.exe not found
-    goto :fail
-)
+if not errorlevel 1 goto :contract_built
+echo !! CsvContractTest build failed:
+dotnet build "%CONTRACT%" -c Debug --nologo -v q
+goto :fail
+:contract_built
+set "CT="
+for /f "delims=" %%f in ('dir /s /b "%ROOT%\tools\mem-watch\CsvContractTest\bin\CsvContractTest.exe" 2^>nul') do set "CT=%%f"
+if defined CT goto :have_contract
+echo !! CsvContractTest.exe not found
+goto :fail
+:have_contract
 "%CT%"
-if errorlevel 1 goto :fail
+if not errorlevel 1 goto :contract_ok
+goto :fail
+:contract_ok
 
-echo [3/3] analyzer verdict self-test (synthetic data)...
+echo [3/4] analyzer verdict self-test on synthetic data...
+set "PYTHONIOENCODING=utf-8"
 %PY% "%~dp0make_fixture.py" "%~dp0fixtures"
-if errorlevel 1 goto :fail
+if not errorlevel 1 goto :fixture_ok
+goto :fail
+:fixture_ok
+
+echo [4/4] batch-file lint...
+if not defined NODE goto :no_node
+%NODE% "%~dp0lint_cmds.js"
+if not errorlevel 1 goto :lint_ok
+goto :fail
+:lint_ok
+goto :have_node
+:no_node
+echo        skipped - node not found
+:have_node
 
 echo.
 echo ============================================================

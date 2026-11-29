@@ -290,47 +290,74 @@ def analyze(path: str) -> Report:
     return rep
 
 
-def render(rep: Report) -> int:
+def build(rep: Report) -> tuple[str, int]:
+    """生成报告文本 + 退出码。文本单独返回，便于同时落盘。"""
     w = 64
-    print("=" * w)
-    print("CuMemProbe 运行时健康分析")
-    print("  文件      : %s" % os.path.basename(rep.path))
-    print("  数据行    : %d    观察窗口 %.1fs（%.1f 分钟）" % (rep.rows, rep.seconds, rep.seconds / 60))
-    print("=" * w)
+    o: list[str] = []
+    a = o.append
 
-    print("\n-- 关键曲线 --")
+    a("=" * w)
+    a("CuMemProbe 运行时健康分析")
+    a("  文件      : %s" % os.path.basename(rep.path))
+    a("  数据行    : %d    观察窗口 %.1fs（%.1f 分钟）" % (rep.rows, rep.seconds, rep.seconds / 60))
+    a("=" * w)
+
+    a("\n-- 关键曲线 --")
     for c in ("ws_mb", "gc_false_mb", "p95_fd_ms", "rt_count"):
         s = rep.series.get(c)
         if not s:
             continue
         ys = [v for _, v in s]
-        print("  %-11s %s\n                 min %.2f / max %.2f / 末 %.2f"
-              % (c, spark(s), min(ys), max(ys), ys[-1]))
+        a("  %-11s %s\n                 min %.2f / max %.2f / 末 %.2f"
+          % (c, spark(s), min(ys), max(ys), ys[-1]))
 
-    print("\n-- 判定 --")
+    a("\n-- 判定 --")
     counts = {"LEAK": 0, "WATCH": 0, "HEALTHY": 0}
     for v in rep.verdicts:
         counts[v.state] += 1
         mark = {"LEAK": "✗", "WATCH": "⚠", "HEALTHY": "✓"}[v.state]
-        print("  %s [%-7s] %-26s %s" % (mark, v.state, v.name, v.detail))
+        a("  %s [%-7s] %-26s %s" % (mark, v.state, v.name, v.detail))
 
     if rep.spikes:
-        print("\n-- 尖峰（需人工判断，可能是场景切换）--")
-        for col, t, d, a, b in rep.spikes[:10]:
-            print("  %s @ t=%.1fs  Δ%.2f  (%.2f → %.2f)" % (col, t, d, a, b))
+        a("\n-- 尖峰（需人工判断，可能是场景切换）--")
+        for col, t, d, va, vb in rep.spikes[:10]:
+            a("  %s @ t=%.1fs  Δ%.2f  (%.2f → %.2f)" % (col, t, d, va, vb))
 
     for m in rep.meta:
-        print("\n  · %s" % m)
+        a("\n  · %s" % m)
 
-    print("\n" + "=" * w)
+    a("\n" + "=" * w)
     if counts["LEAK"]:
-        print("结论：发现 %d 项泄漏 → 不可发布（退出码 2）" % counts["LEAK"])
-        return 2
+        a("结论：发现 %d 项泄漏 → 不可发布（退出码 2）" % counts["LEAK"])
+        return "\n".join(o), 2
     if counts["WATCH"]:
-        print("结论：%d 项观察项，0 泄漏（退出码 1）。建议延长观察窗口后复采。" % counts["WATCH"])
-        return 1
-    print("结论：全部 %d 项健康（退出码 0）。" % counts["HEALTHY"])
-    return 0
+        a("结论：%d 项观察项，0 泄漏（退出码 1）。建议延长观察窗口后复采。" % counts["WATCH"])
+        return "\n".join(o), 1
+    a("结论：全部 %d 项健康（退出码 0）。" % counts["HEALTHY"])
+    return "\n".join(o), 0
+
+
+def save_report(csv_path: str, text: str) -> None:
+    """把报告同时写成 UTF-8 文件。
+
+    控制台这一路不可控：中文 Windows 的 cmd 是 GBK，报告里的方块/✓/→ 一旦被
+    管道或重定向捕获，就会按控制台代码页解码成乱码。落一份 UTF-8 文件，
+    报告就永远可读 —— 门禁判定靠退出码，报告靠这个文件，两者都不受控制台影响。
+    失败绝不影响退出码。
+    """
+    try:
+        d = os.path.dirname(os.path.abspath(csv_path))
+        with open(os.path.join(d, "memwatch-report.txt"), "w", encoding="utf-8", newline="") as fh:
+            fh.write(text + "\n")
+    except Exception:
+        pass
+
+
+def render(rep: Report) -> int:
+    text, code = build(rep)
+    save_report(rep.path, text)
+    print(text)
+    return code
 
 
 def latest(pattern: str) -> str | None:
