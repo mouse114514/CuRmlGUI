@@ -57,6 +57,13 @@ namespace CuMemProbe
         private Type _glassType;
         private PropertyInfo _glassVisible;
         private bool _slowLogged;
+        /// <summary>缓存的当前进程句柄；WorkingSet 要先 Refresh 才不是 0。</summary>
+        private Process _proc;
+        /// <summary>玻璃层类型解析只做一次（结果无论成功失败都缓存）。</summary>
+        private bool _glassResolved;
+        /// <summary>CuRmlGUI 没装时提示一次，避免把 '-' 当成「正常」。</summary>
+        private bool _glassMissingLogged;
+        private bool _wsLogged;
 
         private void Awake()
         {
@@ -160,12 +167,13 @@ namespace CuMemProbe
 
         private void EmitRow(bool slow)
         {
+            long wsBytes = WorkingSetBytes();
             var row = new MemProbeCsv.CsvRow
             {
                 T = _elapsed,
                 ElapsedS = _clock.Elapsed.TotalSeconds,
                 Frame = _frames,
-                WsMb = Mb(Process.GetCurrentProcess().WorkingSet64),
+                WsMb = wsBytes <= 0 ? "-" : Mb(wsBytes).ToString("F0", Invariant),
                 GcFalseMb = Mb(GC.GetTotalMemory(false)),
                 // gc_true 会触发一次完整回收，属侵入式 —— 只在慢采样上取，做长期基线；
                 // 每秒都取会把锯齿抹平，反而掩盖 GC 压力。
@@ -192,8 +200,33 @@ namespace CuMemProbe
         }
 
         /// <summary>
+        /// 进程 WorkingSet。<b>必须先 <see cref="Process.Refresh()"/> 再读</b>：
+        /// Mono 里 <c>GetCurrentProcess()</c> 返回的 <c>Process</c> 其缓存值是 0，
+        /// 不 Refresh 就永远读到 0 —— 而 0 会被分析器读成「内存稳定无增长」，
+        /// 等于整条最重要的曲线凭空消失还显示健康。读不到就返回 0，
+        /// 调用方把它写成 '-' 而不是 0。
+        /// </summary>
+        private long WorkingSetBytes()
+        {
+            if (_proc == null)
+            {
+                try { _proc = Process.GetCurrentProcess(); }
+                catch (Exception) { return 0; }
+            }
+            try { _proc.Refresh(); }
+            catch (Exception) { return 0; }
+            long bytes = _proc.WorkingSet64;
+            if (bytes <= 0 && !_wsLogged)
+            {
+                _wsLogged = true;
+                Logger.LogWarning("WorkingSet unavailable (read as 0); ws_mb will be reported as '-'");
+            }
+            return bytes;
+        }
+
+        /// <summary>
         /// 对象计数（慢路径）。玻璃层实例数与 <c>Visible</c> 走反射，因此本插件<b>不引用</b>
-        /// CuRmlGUI —— 被测代码没装时计数就是 0，不构成依赖。
+        /// CuRmlGUI —— 被测代码没装时这两列写 '-'（而不是 0），不构成依赖。
         /// 任何一步失败就把这一批字段全置 '-'（而不是留 0）：0 会被误读成「没有泄漏」，
         /// 而 '-' 会和分析器一起在报告里显式缺失。
         /// </summary>
@@ -207,13 +240,7 @@ namespace CuMemProbe
                 mat = Resources.FindObjectsOfTypeAll<Material>().Length;
                 shd = Resources.FindObjectsOfTypeAll<Shader>().Length;
 
-                if (_glassType == null && _pluginDir != null)
-                {
-                    _glassType = Type.GetType("CuRmlGUI.Render.GpuGlassLayer, CuRmlGUI");
-                    if (_glassType != null)
-                        _glassVisible = _glassType.GetProperty("Visible",
-                            BindingFlags.Public | BindingFlags.Instance);
-                }
+                ResolveGlassType();
                 if (_glassType != null)
                 {
                     var all = Resources.FindObjectsOfTypeAll(_glassType);
@@ -241,8 +268,46 @@ namespace CuMemProbe
             row.TexCount = tex.ToString(Invariant);
             row.MatCount = mat.ToString(Invariant);
             row.ShdCount = shd.ToString(Invariant);
-            row.GlassLayers = layers.ToString(Invariant);
-            row.GlassVisible = visible.ToString(Invariant);
+            row.GlassLayers = _glassType != null ? layers.ToString(Invariant) : "-";
+            row.GlassVisible = _glassType != null ? visible.ToString(Invariant) : "-";
+        }
+
+        /// <summary>
+        /// 解析 CuRmlGUI 的玻璃层类型，只用一次（结果无论成败都缓存）。
+        ///
+        /// <b>不用 <c>Type.GetType</c>。</b>BepInEx 装载插件程序集的方式让
+        /// <c>Type.GetType("..., CuRmlGUI")</c> 在游戏里返回 null —— 实测玻璃层计数
+        /// 因此恒为 0，而 0 恰好是「健康」的值，门禁就对着一个从未量过的指标打了勾。
+        /// 改为遍历当前 AppDomain 里已加载的程序集按 FullName 找，绕开搜索范围限制。
+        /// 找不到就保持 null，调用方写 '-'：宁可显式缺失，也不能让 0 冒充「没有泄漏」。
+        /// </summary>
+        private void ResolveGlassType()
+        {
+            if (_glassResolved) return;
+            _glassResolved = true;
+
+            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                Type t;
+                try { t = asm.GetType("CuRmlGUI.Render.GpuGlassLayer", false); }
+                catch (Exception) { continue; }
+                if (t == null) continue;
+                _glassType = t;
+                try
+                {
+                    _glassVisible = t.GetProperty("Visible",
+                        BindingFlags.Public | BindingFlags.Instance);
+                }
+                catch (Exception) { _glassVisible = null; }
+                break;
+            }
+
+            if (_glassType == null && !_glassMissingLogged)
+            {
+                _glassMissingLogged = true;
+                Logger.LogWarning("CuRmlGUI glass layer type not resolvable; " +
+                                 "glass_layers/glass_visible will be reported as '-'");
+            }
         }
 
         private float ComputeP95()

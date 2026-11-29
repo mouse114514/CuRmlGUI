@@ -38,6 +38,7 @@ namespace CsvContractTest
             CheckRowShape(cols);
             CheckPlaceholders(cols);
             CheckColumnPositions(cols);
+            CheckMissingChannel(cols);
 
             Console.WriteLine();
             if (_failures == 0)
@@ -190,6 +191,37 @@ namespace CsvContractTest
             Check(allOk, "每一列的值都落在自己列名下（列序正确）");
         }
 
+        /// <summary>
+        /// 「缺失通道」契约：读不到值时必须写成 '-'，绝不能写成 0。
+        /// 0 本身就是「健康」的读数 —— ws_mb 恒为 0 时分析器会说「内存稳定」，
+        /// glass_layers 恒为 0 时门禁对着一个从未真正量过的指标打勾。
+        /// </summary>
+        private static void CheckMissingChannel(string[] cols)
+        {
+            var row = SentinelRow();
+            row.WsMb = "-";
+            row.GlassLayers = "-";
+            row.GlassVisible = "-";
+            string text = TryRow(row, "缺失行");
+            if (text == null) return;
+            var fields = text.Split(',');
+
+            string[] wantMissing = { "ws_mb", "glass_layers", "glass_visible" };
+            bool allOk = true;
+            foreach (var c in wantMissing)
+            {
+                int i = Array.IndexOf(cols, c);
+                if (i < 0) { Fail("表头里没有 " + c); allOk = false; continue; }
+                if (fields[i] != "-")
+                {
+                    Fail("列 '" + c + "' 的缺失值被写成了 '" + fields[i] + "'（必须是 '-'，"
+                        + "写 0 会被误读成健康）");
+                    allOk = false;
+                }
+            }
+            Check(allOk, "缺失值写成 '-' 而不是 0（防假阴性）");
+        }
+
         /// <summary>调用 <see cref="MemProbeCsv.RowText"/>，把失败显式报出来而不是炸掉整个检查。</summary>
         private static string TryRow(MemProbeCsv.CsvRow row, string what)
         {
@@ -217,7 +249,7 @@ namespace CsvContractTest
         {
             return new MemProbeCsv.CsvRow
             {
-                T = 11, ElapsedS = 11, Frame = 12, WsMb = 13, GcFalseMb = 14,
+                T = 11, ElapsedS = 11, Frame = 12, WsMb = "13", GcFalseMb = 14,
                 GcTrueMb = "-", Gc0 = "100", Gc1 = "101", Gc2 = "102",
                 RtCount = "103", TexCount = "104", MatCount = "105", ShdCount = "106",
                 GlassLayers = "107", GlassVisible = "108",

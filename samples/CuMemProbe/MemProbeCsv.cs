@@ -26,10 +26,13 @@ namespace CuMemProbe
             "rt_count,tex_count,mat_count,shd_count,glass_layers,glass_visible," +
             "p95_fd_ms,max_fd_ms,frames,screen_w,screen_h";
 
-        /// <summary>一行采样的所有字段。慢采样才取的值用 '-' 占位（分析器会跳过占位符）。</summary>
+        /// <summary>一行采样的所有字段。慢采样才取的值、以及读不到值的列用 '-' 占位。</summary>
         public struct CsvRow
         {
-            public double T, ElapsedS, Frame, WsMb, GcFalseMb, P95FdMs, MaxFdMs, Frames, ScreenW, ScreenH;
+            public double T, ElapsedS, Frame, GcFalseMb, P95FdMs, MaxFdMs, Frames, ScreenW, ScreenH;
+            /// <summary>进程 WorkingSet（MB）。读不到时为 "-" —— 不能写 0，
+            /// 0 会被分析器读成「内存稳定」，等于最重要的曲线凭空消失还显示健康。</summary>
+            public string WsMb;
             public string GcTrueMb, Gc0, Gc1, Gc2, RtCount, TexCount, MatCount, ShdCount,
                            GlassLayers, GlassVisible;
         }
@@ -41,7 +44,7 @@ namespace CuMemProbe
             Push(sb, r.T.ToString("F3", Invariant));
             Push(sb, r.ElapsedS.ToString("F3", Invariant));
             Push(sb, r.Frame.ToString(Invariant));
-            Push(sb, r.WsMb.ToString(Invariant));
+            Push(sb, r.WsMb);
             Push(sb, r.GcFalseMb.ToString(Invariant));
             Push(sb, r.GcTrueMb);
             Push(sb, r.Gc0);
