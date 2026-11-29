@@ -27,7 +27,7 @@ namespace CuRmlGUI.Stress
     /// <para><b>零成本启用：</b>插件目录下没有 <c>memstress.cfg</c> 就完全不启动，
     /// 正常游玩与发行版行为不变。用法：在 <c>plugins\CuRmlGUI\</c> 下放一个
     /// <c>memstress.cfg</c>（内容可空，或写 <c>Duration=300</c>），
-    /// 游戏里按 <b>Insert</b> 开始、<b>Delete</b> 提前结束。</para>
+    /// 游戏里按 <b>Home</b> 开始、<b>Delete</b> 提前结束。</para>
     /// </summary>
     internal static class MemStressHarness
     {
@@ -56,7 +56,7 @@ namespace CuRmlGUI.Stress
         {
             if (!_cfgPresent) return;
 
-            if (Input.GetKeyDown(KeyCode.Insert)) Start();
+            if (Input.GetKeyDown(KeyCode.Home)) Start();
             else if (_running && Input.GetKeyDown(KeyCode.Delete)) Stop();
         }
 

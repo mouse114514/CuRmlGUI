@@ -48,7 +48,7 @@ namespace CuRmlGUI
                 Logger.LogError("Failed to load native runtime: " + e);
             }
 
-            // 临时调试模块：插件目录下有 memstress.cfg 才启用（Insert 开始 / Delete 结束），
+            // 临时调试模块：插件目录下有 memstress.cfg 才启用（Home 开始 / Delete 结束），
             // 用来自动化「反复开关玻璃面板」的压力测试 + 内存采集编排。cfg 不存在则完全不启动。
             CuRmlGUI.Stress.MemStressHarness.Init(Logger,
                 System.IO.Path.GetDirectoryName(
