@@ -203,18 +203,22 @@ namespace CuMemProbe
         /// <summary>
         /// 进程 WorkingSet（字节），读不到返回 0（调用方写成 '-' 而不是 0）。
         ///
-        /// <para>两条路都要试，因为<b>两条都可能给出 0</b>：</para>
-        /// <list type="bullet">
-        /// <item>Unity/Mono 的 <c>Environment.WorkingSet</c> —— 最直接，但只存在于 Mono 的
-        /// mscorlib，本插件按 net472 的引用程序集编译，<b>编译期看不到它</b>，只能反射取。</item>
-        /// <item><c>Process.WorkingSet64</c> —— 必须先 <see cref="Process.Refresh()"/>，
-        /// Mono 里不 Refresh 恒为 0。</item>
+        /// <para>三条路，按可靠性从高到低试：</para>
+        /// <list type="number">
+        /// <item><b>原生 <c>GetProcessMemoryInfo</c></b> —— 绕开 Mono 的 <c>Process</c>，
+        /// 它在 Unity 里 <c>WorkingSet64</c> 恒 0；</item>
+        /// <item><c>Environment.WorkingSet</c> —— Mono 扩展属性，本插件按 net472 引用
+        /// 程序集编译、编译期看不到，只能反射取；</item>
+        /// <item><c>Process.WorkingSet64</c> —— 必须先 <see cref="Process.Refresh()"/>。</item>
         /// </list>
         /// <para>0 恰好是「内存稳定无增长」的读数，分析器会照此判健康 —— 等于最重要的曲线
-        /// 凭空消失还显示绿勾。所以两条都取不到就返回 0，让调用方写 '-'。</para>
+        /// 凭空消失还显示绿勾。所以三条都取不到就返回 0，让调用方写 '-'。</para>
         /// </summary>
         private long WorkingSetBytes()
         {
+            long viaNative = WorkingSetViaNative();
+            if (viaNative > 0) return viaNative;
+
             long viaEnv = WorkingSetViaEnvironment();
             if (viaEnv > 0) return viaEnv;
 
@@ -234,10 +238,54 @@ namespace CuMemProbe
             if (!_wsLogged)
             {
                 _wsLogged = true;
-                Logger.LogWarning("WorkingSet unavailable (both Environment.WorkingSet and " +
-                                 "Process.WorkingSet64 read 0); ws_mb will be reported as '-'");
+                Logger.LogWarning("WorkingSet unavailable (native / Environment.WorkingSet / " +
+                                 "Process.WorkingSet64 all read 0); ws_mb will be '-'");
             }
             return 0;
+        }
+
+        // ── 原生读法：完全绕开 Mono 的 Process（它在 Unity 里 WorkingSet64 恒 0）──
+        // 用 byte[] 缓冲 + 按指针宽度取偏移，避免 PROCESS_MEMORY_COUNTERS 结构体在
+        // x86/x64 间的布局差异。
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        private static extern uint GetCurrentProcessId();
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr h);
+
+        [System.Runtime.InteropServices.DllImport("psapi.dll", SetLastError = true)]
+        private static extern bool GetProcessMemoryInfo(IntPtr process, byte[] ppsmem, uint cb);
+
+        private static long WorkingSetViaNative()
+        {
+            try
+            {
+                const uint queryInformation = 0x0400, vmRead = 0x0010;
+                IntPtr h = OpenProcess(queryInformation | vmRead, false, GetCurrentProcessId());
+                if (h == IntPtr.Zero) return 0;
+                try
+                {
+                    var buf = new byte[80];
+                    if (!GetProcessMemoryInfo(h, buf, (uint)buf.Length)) return 0;
+                    // PROCESS_MEMORY_COUNTERS: cb(uint) + PageFaultCount(uint) +
+                    // PeakWorkingSetSize(SIZE_T) + WorkingSetSize(SIZE_T)
+                    int off = IntPtr.Size == 8 ? 16 : 8;
+                    return IntPtr.Size == 8
+                        ? (long)BitConverter.ToUInt64(buf, off)
+                        : BitConverter.ToUInt32(buf, off);
+                }
+                finally
+                {
+                    CloseHandle(h);
+                }
+            }
+            catch (Exception)
+            {
+                return 0;
+            }
         }
 
         private static PropertyInfo _envWorkingSet;
