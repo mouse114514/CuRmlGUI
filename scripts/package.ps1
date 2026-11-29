@@ -1,6 +1,9 @@
 # Assemble a distributable CuRmlGUI plugin folder and zip it.
 #   powershell -ExecutionPolicy Bypass -File scripts\package.ps1 [-Config Release]
 # Expects bin\<Config>\CuRmlGUI.dll and native\out\<Config>\WebGUINative.dll to exist.
+# NOTE: keep this file ASCII-only. Windows PowerShell 5.1 reads .ps1 as the ANSI
+# codepage (GBK) unless a UTF-8 BOM is present, so any non-ASCII comment can
+# mis-decode and swallow the next line (a real bug we hit with the shader block).
 param(
     [ValidateSet("Debug", "Release")]
     [string]$Config = "Release",
@@ -12,7 +15,8 @@ $root  = Split-Path -Parent $PSScriptRoot
 $bin   = Join-Path $root "bin\$Config"
 $native = Join-Path $root "native\out\$Config\WebGUINative.dll"
 
-# 版本从 csproj 读（CuRmlGUI-<Version>.zip），避免与 CuRmlGuiPlugin.Version / csproj 脱节。
+# Version read from csproj (CuRmlGUI-<Version>.zip), so it stays in sync with
+# CuRmlGuiPlugin.Version and the csproj.
 $ver = "0.0.0"
 $verMatch = Select-String -Path (Join-Path $root "CuRmlGUI.csproj") -Pattern '<Version>(.*?)</Version>'
 if ($verMatch) { $ver = $verMatch.Matches[0].Groups[1].Value.Trim() }
@@ -44,8 +48,9 @@ $fontsDst = Join-Path $stage "assets\fonts"
 New-Item -ItemType Directory -Force -Path $fontsDst | Out-Null
 Copy-Item (Join-Path $fontsSrc "*") $fontsDst -Force
 
-# 液态玻璃色散 shader（Unity 编辑器预编译 AssetBundle，运行时 Shader.CreateShader 不可用；
-# 与 deploy.ps1 保持同一来源，否则发行包缺它 → 消费端 LiquidGlass 色散不生效）。
+# Liquid-glass dispersion shader (Unity-editor precompiled AssetBundle; runtime
+# Shader.CreateShader is unavailable). Same source as deploy.ps1, otherwise the
+# release zip misses it and consumer LiquidGlass dispersion silently no-ops.
 $shaderSrc = Join-Path $root "native\out\shaders\curaglglass"
 if (Test-Path $shaderSrc) {
     $shaderDst = Join-Path $stage "assets\shaders"
@@ -53,9 +58,10 @@ if (Test-Path $shaderSrc) {
     Copy-Item $shaderSrc (Join-Path $shaderDst "curaglglass") -Force
 }
 
-# LICENSE：MIT 归属要求保留，且体积可忽略，随包带上。
-# 说明：README / 消费端示例（CuUiSkin）刻意**不带** —— 发行包只放运行时文件，
-# 库模组的用法说明在仓库里，不重复塞进 zip（AGENTS.md：发行包只放 DLL，不需要 README）。
+# LICENSE: MIT attribution requires it and the size is negligible, so keep it.
+# README and the CuUiSkin consumer demo are deliberately EXCLUDED: the release
+# zip ships only runtime files; usage docs live in the repo (AGENTS.md: release
+# package is DLL-only, no README).
 $license = Join-Path $root "LICENSE"
 if (Test-Path $license) { Copy-Item $license (Join-Path $stage "LICENSE") -Force }
 
