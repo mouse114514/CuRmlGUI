@@ -20,10 +20,14 @@ namespace CuMemProbe
 
         private static readonly char[] FieldSep = new[] { ',' };
 
-        /// <summary>CSV 表头（列名契约，改这里必须同步改 analyze_mem.py）。</summary>
+        /// <summary>
+        /// CSV 表头（列名契约，改这里必须同步改 analyze_mem.py）。
+        /// 曾是 20 列：删掉了 glass_visible —— GpuGlassLayer 是纯 C# 类，
+        /// 无法枚举实例，那一列结构上就测不到，留着只会产生永远的缺失项。
+        /// </summary>
         public const string Header =
             "t,elapsed_s,frame,ws_mb,gc_false_mb,gc_true_mb,gc0,gc1,gc2," +
-            "rt_count,tex_count,mat_count,shd_count,glass_layers,glass_visible," +
+            "rt_count,tex_count,mat_count,shd_count,glass_layers," +
             "p95_fd_ms,max_fd_ms,frames,screen_w,screen_h";
 
         /// <summary>一行采样的所有字段。慢采样才取的值、以及读不到值的列用 '-' 占位。</summary>
@@ -34,7 +38,7 @@ namespace CuMemProbe
             /// 0 会被分析器读成「内存稳定」，等于最重要的曲线凭空消失还显示健康。</summary>
             public string WsMb;
             public string GcTrueMb, Gc0, Gc1, Gc2, RtCount, TexCount, MatCount, ShdCount,
-                           GlassLayers, GlassVisible;
+                           GlassLayers;
         }
 
         /// <summary>把一行拼成 CSV 文本（不含换行）。</summary>
@@ -55,7 +59,6 @@ namespace CuMemProbe
             Push(sb, r.MatCount);
             Push(sb, r.ShdCount);
             Push(sb, r.GlassLayers);
-            Push(sb, r.GlassVisible);
             Push(sb, r.P95FdMs.ToString("F3", Invariant));
             Push(sb, r.MaxFdMs.ToString("F3", Invariant));
             Push(sb, r.Frames.ToString(Invariant));

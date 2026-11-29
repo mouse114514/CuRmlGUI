@@ -99,7 +99,7 @@ namespace CsvContractTest
             var slowCols = new HashSet<string>(StringComparer.Ordinal)
             {
                 "gc_true_mb", "rt_count", "tex_count", "mat_count", "shd_count",
-                "glass_layers", "glass_visible",
+                "glass_layers",
             };
 
             int placeholders = 0, numbers = 0;
@@ -121,7 +121,7 @@ namespace CsvContractTest
                 }
             }
             Check(placeholders == slowCols.Count,
-                "占位符列数 = 7（实际 " + placeholders + "）");
+                "占位符列数 = " + slowCols.Count + "（实际 " + placeholders + "）");
             Check(numbers == cols.Length - slowCols.Count,
                 "常规数字列全部可解析（" + numbers + "/" + (cols.Length - slowCols.Count) + "）");
         }
@@ -155,7 +155,6 @@ namespace CsvContractTest
                     case "mat_count": return r.MatCount;
                     case "shd_count": return r.ShdCount;
                     case "glass_layers": return r.GlassLayers;
-                    case "glass_visible": return r.GlassVisible;
                     case "p95_fd_ms": return "15";
                     case "max_fd_ms": return "16";
                     case "frames": return "17";
@@ -201,12 +200,11 @@ namespace CsvContractTest
             var row = SentinelRow();
             row.WsMb = "-";
             row.GlassLayers = "-";
-            row.GlassVisible = "-";
             string text = TryRow(row, "缺失行");
             if (text == null) return;
             var fields = text.Split(',');
 
-            string[] wantMissing = { "ws_mb", "glass_layers", "glass_visible" };
+            string[] wantMissing = { "ws_mb", "glass_layers" };
             bool allOk = true;
             foreach (var c in wantMissing)
             {
@@ -252,7 +250,7 @@ namespace CsvContractTest
                 T = 11, ElapsedS = 11, Frame = 12, WsMb = "13", GcFalseMb = 14,
                 GcTrueMb = "-", Gc0 = "100", Gc1 = "101", Gc2 = "102",
                 RtCount = "103", TexCount = "104", MatCount = "105", ShdCount = "106",
-                GlassLayers = "107", GlassVisible = "108",
+                GlassLayers = "107",
                 P95FdMs = 15, MaxFdMs = 16, Frames = 17, ScreenW = 18, ScreenH = 19,
             };
         }
@@ -261,7 +259,7 @@ namespace CsvContractTest
         {
             var r = SentinelRow();
             r.GcTrueMb = r.RtCount = r.TexCount = r.MatCount = r.ShdCount =
-                r.GlassLayers = r.GlassVisible = "-";
+                r.GlassLayers = "-";
             return r;
         }
 

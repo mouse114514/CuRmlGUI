@@ -22,10 +22,12 @@ import os
 import sys
 from dataclasses import dataclass, field
 
-# ── 列名契约：与 samples/CuMemProbe/MemProbePlugin.cs 的 Header 必须一致 ──
+# ── 列名契约：与 samples/CuMemProbe/MemProbeCsv.cs 的 Header 必须一致 ──
+# 曾是 20 列：glass_visible 已删（GpuGlassLayer 是纯 C# 类，无法枚举实例，
+# 那列结构上就测不到，留着只会产生永远的缺失项）。
 HEADER = (
     "t,elapsed_s,frame,ws_mb,gc_false_mb,gc_true_mb,gc0,gc1,gc2,"
-    "rt_count,tex_count,mat_count,shd_count,glass_layers,glass_visible,"
+    "rt_count,tex_count,mat_count,shd_count,glass_layers,"
     "p95_fd_ms,max_fd_ms,frames,screen_w,screen_h"
 ).split(",")
 

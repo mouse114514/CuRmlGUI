@@ -78,8 +78,6 @@ def healthy(n: int = 301, seed: int = 7) -> list[str]:
             return "-" if not slow else 241
         if col == "glass_layers":
             return "-" if not slow else 1
-        if col == "glass_visible":
-            return "-" if not slow else 1
         if col == "p95_fd_ms":
             return round(3.20 + rnd.uniform(-0.15, 0.20), 3)
         if col == "max_fd_ms":
@@ -128,8 +126,6 @@ def watch(n: int = 121, seed: int = 11) -> list[str]:
             return "-" if not slow else 241
         if col == "glass_layers":
             return "-" if not slow else 1
-        if col == "glass_visible":
-            return "-" if not slow else 1
         if col == "p95_fd_ms":
             return round(3.20 + rnd.uniform(-0.15, 0.20), 3)
         if col == "max_fd_ms":
@@ -177,8 +173,6 @@ def leak(n: int = 301, seed: int = 23) -> list[str]:
         if col == "shd_count":
             return "-" if not slow else 241
         if col == "glass_layers":
-            return "-" if not slow else 1
-        if col == "glass_visible":
             return "-" if not slow else 1
         if col == "p95_fd_ms":
             return round(3.20 + i * 0.010 + rnd.uniform(-0.1, 0.1), 3)   # 3.2 → 6.2

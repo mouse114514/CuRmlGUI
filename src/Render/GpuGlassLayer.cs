@@ -107,6 +107,16 @@ namespace CuRmlGUI.Render
         private RenderTexture[] _taps8, _red4, _red2;
         private int _w, _h;
         private bool _captured, _ready;
+        /// <summary>当前是否持有已分配的 RT（让 <see cref="ReleaseTargets"/> 幂等）。</summary>
+        private bool _targetsLive;
+
+        /// <summary>
+        /// 当前持有已分配 RT 的实例数。<b>静态计数器，供外部观测</b>——
+        /// 本类是纯 C# 类（<see cref="IDisposable"/>），不是 <c>UnityEngine.Object</c>，
+        /// 所以 <c>Resources.FindObjectsOfTypeAll</c> 永远找不到它，只能由自己上报。
+        /// 用它和「RenderTexture 总数」一起看才能判断 RT 增长是「活实例持有」还是「孤儿泄漏」。
+        /// </summary>
+        public static int LiveTargets { get; private set; }
         private int _fastTick;
 
         /// <summary>
@@ -968,6 +978,10 @@ namespace CuRmlGUI.Render
             _h = h;
             _captured = false;
             _ready = false;
+            // 标记为「持有中」：即使下面的 CreateRt 中途失败，后续 ReleaseTargets
+            // 也会把已分配的那部分收掉，静态计数不会漂。
+            _targetsLive = true;
+            LiveTargets++;
 
             int ew = Mathf.Max(1, w / 8);
             int eh = Mathf.Max(1, h / 8);
@@ -1194,6 +1208,12 @@ namespace CuRmlGUI.Render
             _taps8 = null;
             _red4 = null;
             _red2 = null;
+
+            if (_targetsLive)
+            {
+                _targetsLive = false;
+                LiveTargets--;
+            }
         }
     }
 }

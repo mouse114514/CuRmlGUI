@@ -55,7 +55,8 @@ namespace CuMemProbe
         private int _fdWindowCount;
 
         private Type _glassType;
-        private PropertyInfo _glassVisible;
+        /// <summary>玻璃层自报存活数的静态计数器（<c>GpuGlassLayer.LiveTargets</c>）。</summary>
+        private PropertyInfo _glassLiveTargets;
         private bool _slowLogged;
         /// <summary>缓存的当前进程句柄；WorkingSet 要先 Refresh 才不是 0。</summary>
         private Process _proc;
@@ -192,7 +193,7 @@ namespace CuMemProbe
                 FillCounts(ref row);
             else
                 row.RtCount = row.TexCount = row.MatCount = row.ShdCount =
-                    row.GlassLayers = row.GlassVisible = "-";
+                    row.GlassLayers = "-";
 
             _maxFd = 0f;
             _p95Fd = ComputeP95();
@@ -200,28 +201,70 @@ namespace CuMemProbe
         }
 
         /// <summary>
-        /// 进程 WorkingSet。<b>必须先 <see cref="Process.Refresh()"/> 再读</b>：
-        /// Mono 里 <c>GetCurrentProcess()</c> 返回的 <c>Process</c> 其缓存值是 0，
-        /// 不 Refresh 就永远读到 0 —— 而 0 会被分析器读成「内存稳定无增长」，
-        /// 等于整条最重要的曲线凭空消失还显示健康。读不到就返回 0，
-        /// 调用方把它写成 '-' 而不是 0。
+        /// 进程 WorkingSet（字节），读不到返回 0（调用方写成 '-' 而不是 0）。
+        ///
+        /// <para>两条路都要试，因为<b>两条都可能给出 0</b>：</para>
+        /// <list type="bullet">
+        /// <item>Unity/Mono 的 <c>Environment.WorkingSet</c> —— 最直接，但只存在于 Mono 的
+        /// mscorlib，本插件按 net472 的引用程序集编译，<b>编译期看不到它</b>，只能反射取。</item>
+        /// <item><c>Process.WorkingSet64</c> —— 必须先 <see cref="Process.Refresh()"/>，
+        /// Mono 里不 Refresh 恒为 0。</item>
+        /// </list>
+        /// <para>0 恰好是「内存稳定无增长」的读数，分析器会照此判健康 —— 等于最重要的曲线
+        /// 凭空消失还显示绿勾。所以两条都取不到就返回 0，让调用方写 '-'。</para>
         /// </summary>
         private long WorkingSetBytes()
         {
+            long viaEnv = WorkingSetViaEnvironment();
+            if (viaEnv > 0) return viaEnv;
+
             if (_proc == null)
             {
                 try { _proc = Process.GetCurrentProcess(); }
-                catch (Exception) { return 0; }
+                catch (Exception) { _proc = null; }
             }
-            try { _proc.Refresh(); }
-            catch (Exception) { return 0; }
-            long bytes = _proc.WorkingSet64;
-            if (bytes <= 0 && !_wsLogged)
+            if (_proc != null)
+            {
+                try { _proc.Refresh(); }
+                catch (Exception) { }
+                long bytes = _proc.WorkingSet64;
+                if (bytes > 0) return bytes;
+            }
+
+            if (!_wsLogged)
             {
                 _wsLogged = true;
-                Logger.LogWarning("WorkingSet unavailable (read as 0); ws_mb will be reported as '-'");
+                Logger.LogWarning("WorkingSet unavailable (both Environment.WorkingSet and " +
+                                 "Process.WorkingSet64 read 0); ws_mb will be reported as '-'");
             }
-            return bytes;
+            return 0;
+        }
+
+        private static PropertyInfo _envWorkingSet;
+        private static bool _envWorkingSetTried;
+
+        /// <summary>反射读 Mono 的 <c>Environment.WorkingSet</c>（编译期不存在）。</summary>
+        private static long WorkingSetViaEnvironment()
+        {
+            if (!_envWorkingSetTried)
+            {
+                _envWorkingSetTried = true;
+                try
+                {
+                    _envWorkingSet = typeof(Environment).GetProperty("WorkingSet",
+                        BindingFlags.Public | BindingFlags.Static);
+                }
+                catch (Exception) { _envWorkingSet = null; }
+            }
+            if (_envWorkingSet == null) return 0;
+            try
+            {
+                var v = _envWorkingSet.GetValue(null);
+                if (v is long l) return l;
+                if (v is int i) return i;
+            }
+            catch (Exception) { }
+            return 0;
         }
 
         /// <summary>
@@ -232,7 +275,7 @@ namespace CuMemProbe
         /// </summary>
         private void FillCounts(ref MemProbeCsv.CsvRow row)
         {
-            long rt = 0, tex = 0, mat = 0, shd = 0, layers = 0, visible = 0;
+            long rt = 0, tex = 0, mat = 0, shd = 0, layers = 0;
             try
             {
                 rt = Resources.FindObjectsOfTypeAll<RenderTexture>().Length;
@@ -241,16 +284,8 @@ namespace CuMemProbe
                 shd = Resources.FindObjectsOfTypeAll<Shader>().Length;
 
                 ResolveGlassType();
-                if (_glassType != null)
-                {
-                    var all = Resources.FindObjectsOfTypeAll(_glassType);
-                    layers = all?.Length ?? 0;
-                    if (layers > 0 && _glassVisible != null)
-                    {
-                        var v = _glassVisible.GetValue(all[0]);
-                        if (v is bool b) visible = b ? 1 : 0;
-                    }
-                }
+                if (_glassLiveTargets != null)
+                    layers = GlassLayersLive();
             }
             catch (Exception e)
             {
@@ -260,7 +295,7 @@ namespace CuMemProbe
                     Logger.LogWarning("object counting unavailable: " + e.Message);
                 }
                 row.RtCount = row.TexCount = row.MatCount = row.ShdCount =
-                    row.GlassLayers = row.GlassVisible = "-";
+                    row.GlassLayers = "-";
                 return;
             }
 
@@ -268,8 +303,20 @@ namespace CuMemProbe
             row.TexCount = tex.ToString(Invariant);
             row.MatCount = mat.ToString(Invariant);
             row.ShdCount = shd.ToString(Invariant);
-            row.GlassLayers = _glassType != null ? layers.ToString(Invariant) : "-";
-            row.GlassVisible = _glassType != null ? visible.ToString(Invariant) : "-";
+            row.GlassLayers = _glassLiveTargets != null ? layers.ToString(Invariant) : "-";
+        }
+
+        /// <summary>读玻璃层自报的存活数（静态计数器 <c>LiveTargets</c>）。</summary>
+        private long GlassLayersLive()
+        {
+            try
+            {
+                var v = _glassLiveTargets.GetValue(null);
+                if (v is long l) return l;
+                if (v is int i) return i;
+            }
+            catch (Exception) { }
+            return 0;
         }
 
         /// <summary>
@@ -295,18 +342,24 @@ namespace CuMemProbe
                 _glassType = t;
                 try
                 {
-                    _glassVisible = t.GetProperty("Visible",
-                        BindingFlags.Public | BindingFlags.Instance);
+                    _glassLiveTargets = t.GetProperty("LiveTargets",
+                        BindingFlags.Public | BindingFlags.Static);
                 }
-                catch (Exception) { _glassVisible = null; }
+                catch (Exception) { _glassLiveTargets = null; }
                 break;
             }
 
-            if (_glassType == null && !_glassMissingLogged)
+            if (_glassMissingLogged) return;
+            _glassMissingLogged = true;
+            if (_glassType == null)
             {
-                _glassMissingLogged = true;
                 Logger.LogWarning("CuRmlGUI glass layer type not resolvable; " +
-                                 "glass_layers/glass_visible will be reported as '-'");
+                                 "glass_layers will be reported as '-'");
+            }
+            else if (_glassLiveTargets == null)
+            {
+                Logger.LogWarning("CuRmlGUI loaded but exposes no LiveTargets counter; " +
+                                 "glass_layers will be reported as '-'");
             }
         }
 
